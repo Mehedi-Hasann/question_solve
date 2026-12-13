@@ -1,36 +1,72 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# My Question Bank
 
-## Getting Started
+A full-stack **Personal Question Bank & Online Examination System** built with Next.js (App Router + TypeScript), Tailwind CSS, KaTeX math rendering, and Neon Lakebase PostgreSQL.
 
-First, run the development server:
+## Features
+
+- **10 Pre-seeded Core Subjects** (Bengali & English), plus full CRUD to add, customize, edit (preserving questions), or safely delete/migrate subjects.
+- **Permanent Question Bank** in PostgreSQL (`auth_users`, `auth_sessions`, `profiles`, `subjects`, `questions`, `exams`, `exam_questions`, `exam_answers`) supporting MCQ & Written questions, difficulty levels, topics, explanations, Unicode Bengali & English text, and LaTeX math (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`).
+- **Bulk Entry, Duplicate Detection, Search & Filters**: Keyword search, difficulty & type filters, sorting, pagination, and automatic duplicate detection warnings.
+- **CSV / JSON Import, Export & Full Backup/Restore**: UTF-8 BOM CSV export (Excel-compatible for Bengali), JSON export, and full backup/restore.
+- **Timed Online Examination Engine**: Subject-wise exams with configurable question count (or "Include all"), timer with auto-submit, question navigator palette, incremental server persistence, detailed answer review, and separate manual review & self-grading for Written questions.
+- **Random Practice Mode**: Subject-wise random practice with instant answer feedback and explanations.
+- **Authentication & Dark/Light Mode**: Scrypt password hashing, HMAC-signed HTTP-only server sessions, protected routes, and responsive sidebar navigation.
+
+## Prerequisites
+
+- Node.js 20+
+- `pnpm` (recommended) or `npm`
+- A PostgreSQL database (configured for **Neon Lakebase PostgreSQL**)
+
+## Environment Variables
+
+Copy `.env.example` to `.env.local` and fill in your credentials:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Variable | Required | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | Pooled Neon PostgreSQL connection string (`postgresql://...`) |
+| `AUTH_SECRET` | Yes | Long random string used to sign session tokens (`openssl rand -hex 32`) |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+> **Security Note:** Never prefix `DATABASE_URL` or `AUTH_SECRET` with `NEXT_PUBLIC_`. All database access runs strictly on the server.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Installation & Database Setup
 
-## Learn More
+1. Install dependencies:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+pnpm install
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+2. Apply the SQL schema migration (`db/migrations/001_initial_schema.sql`) to your Neon PostgreSQL database:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+pnpm db:migrate
+```
 
-## Deploy on Vercel
+3. Run the development server:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+pnpm dev
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Open [http://localhost:3000](http://localhost:3000), create your private account on `/signup`, and your 10 default subjects will be created automatically.
+
+## Verification Commands
+
+```bash
+pnpm test     # Run Vitest unit tests
+pnpm lint     # Run ESLint
+pnpm build    # Production Next.js build
+```
+
+## Deploying to Vercel
+
+1. Push the repository to GitHub/GitLab/Bitbucket.
+2. Import the project in Vercel.
+3. Add `DATABASE_URL` and `AUTH_SECRET` in **Project Settings → Environment Variables**.
+4. Ensure `pnpm db:migrate` has been run against your production Neon database.
+5. Deploy!

@@ -1,0 +1,213 @@
+import { describe, expect, it } from "vitest";
+import { evaluateExamSubmission, selectExamQuestions } from "@/lib/exam-engine";
+import {
+  parseQuestionsFromCsv,
+  parseQuestionsFromJson,
+  serializeQuestionsToCsv,
+} from "@/lib/import-export";
+import { parseMathSegments } from "@/lib/math-parser";
+import { questionSchema, subjectSchema } from "@/lib/validations";
+import type { Question } from "@/types/database";
+
+describe("parseMathSegments", () => {
+  it("parses Bengali prose with inline and display LaTeX math", () => {
+    const input = "যদি $x^2 + y^2 = r^2$ হয়, তবে $$A = \\pi r^2$$ নির্ণয় কর।";
+    const segs = parseMathSegments(input);
+    expect(segs).toEqual([
+      { type: "text", content: "যদি " },
+      { type: "inline-math", content: "x^2 + y^2 = r^2" },
+      { type: "text", content: " হয়, তবে " },
+      { type: "display-math", content: "A = \\pi r^2" },
+      { type: "text", content: " নির্ণয় কর।" },
+    ]);
+  });
+
+  it("does not misclassify plain currency amounts as math", () => {
+    const segs = parseMathSegments("Price is $100 and $200 total.");
+    expect(segs.some((s) => s.type === "inline-math")).toBe(false);
+  });
+});
+
+describe("validations", () => {
+  it("validates MCQ question with all 4 options and valid answer", () => {
+    const res = questionSchema.safeParse({
+      subject_id: "11111111-1111-4111-8111-111111111111",
+      question_text: "বাংলাদেশের রাজধানী কোনটি?",
+      question_type: "mcq",
+      option_a: "ঢাকা",
+      option_b: "চট্টগ্রাম",
+      option_c: "রাজশাহী",
+      option_d: "খুলনা",
+      correct_answer: "A",
+      difficulty: "easy",
+    });
+    expect(res.success).toBe(true);
+  });
+
+  it("rejects MCQ missing an option", () => {
+    const res = questionSchema.safeParse({
+      subject_id: "11111111-1111-4111-8111-111111111111",
+      question_text: "Sample question?",
+      question_type: "mcq",
+      option_a: "One",
+      option_b: "Two",
+      option_c: "",
+      option_d: "Four",
+      correct_answer: "A",
+      difficulty: "medium",
+    });
+    expect(res.success).toBe(false);
+  });
+
+  it("validates subject names in Bengali", () => {
+    const res = subjectSchema.safeParse({
+      name: "বাংলা ভাষা ও সাহিত্য",
+      color: "#059669",
+      icon: "BookOpen",
+    });
+    expect(res.success).toBe(true);
+  });
+});
+
+describe("exam-engine", () => {
+  const samplePool: Question[] = [
+    {
+      id: "q1",
+      user_id: "u1",
+      subject_id: "s1",
+      question_text: "Q1",
+      question_type: "mcq",
+      option_a: "1",
+      option_b: "2",
+      option_c: "3",
+      option_d: "4",
+      correct_answer: "A",
+      explanation: null,
+      difficulty: "easy",
+      topic: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: "q2",
+      user_id: "u1",
+      subject_id: "s1",
+      question_text: "Q2",
+      question_type: "mcq",
+      option_a: "1",
+      option_b: "2",
+      option_c: "3",
+      option_d: "4",
+      correct_answer: "B",
+      explanation: null,
+      difficulty: "hard",
+      topic: null,
+      created_at: "2026-01-02T00:00:00Z",
+      updated_at: "2026-01-02T00:00:00Z",
+    },
+    {
+      id: "q3",
+      user_id: "u1",
+      subject_id: "s1",
+      question_text: "Q3 Written",
+      question_type: "written",
+      option_a: null,
+      option_b: null,
+      option_c: null,
+      option_d: null,
+      correct_answer: "Model answer",
+      explanation: null,
+      difficulty: "medium",
+      topic: null,
+      created_at: "2026-01-03T00:00:00Z",
+      updated_at: "2026-01-03T00:00:00Z",
+    },
+  ];
+
+  it("filters by difficulty and selects sequentially", () => {
+    const selected = selectExamQuestions(samplePool, {
+      difficultyFilter: "hard",
+      selectionMode: "sequential",
+      count: 10,
+      includeAll: false,
+    });
+    expect(selected.map((q) => q.id)).toEqual(["q2"]);
+  });
+
+  it("grades MCQ answers and flags written answers as pending_review", () => {
+    const summary = evaluateExamSubmission(
+      [
+        { id: "eq1", question_type: "mcq", correct_answer: "A", marks: 1 },
+        { id: "eq2", question_type: "mcq", correct_answer: "B", marks: 1 },
+        { id: "eq3", question_type: "mcq", correct_answer: "C", marks: 1 },
+        { id: "eq4", question_type: "written", correct_answer: "Essay", marks: 1 },
+      ],
+      {
+        eq1: "a",
+        eq2: "D",
+        eq3: null,
+        eq4: "My written response",
+      }
+    );
+
+    expect(summary.correct_count).toBe(1);
+    expect(summary.incorrect_count).toBe(1);
+    expect(summary.unanswered_count).toBe(1);
+    expect(summary.total_marks).toBe(3);
+    expect(summary.obtained_marks).toBe(1);
+    expect(summary.percentage).toBe(33.33);
+    expect(summary.gradedAnswers[3].review_status).toBe("pending_review");
+    expect(summary.gradedAnswers[3].is_correct).toBeNull();
+  });
+});
+
+describe("import-export", () => {
+  it("round-trips Bengali and English questions via CSV", () => {
+    const csv = serializeQuestionsToCsv([
+      {
+        subject_name: "বাংলা ভাষা ও সাহিত্য",
+        question_text: "‘অগ্নিবীণা’ কাব্যগ্রন্থের রচয়িতা কে?",
+        question_type: "mcq",
+        option_a: "কাজী নজরুল ইসলাম",
+        option_b: "রবীন্দ্রনাথ ঠাকুর",
+        option_c: "জসীমউদ্দীন",
+        option_d: "জীবনানন্দ দাশ",
+        correct_answer: "A",
+        explanation: "১৯২২ সালে প্রকাশিত হয়।",
+        difficulty: "easy",
+        topic: "সাহিত্য",
+      },
+    ]);
+
+    const parsed = parseQuestionsFromCsv(csv);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.valid).toHaveLength(1);
+    expect(parsed.valid[0].subject_name).toBe("বাংলা ভাষা ও সাহিত্য");
+    expect(parsed.valid[0].correct_answer).toBe("A");
+  });
+
+  it("parses JSON backup payloads", () => {
+    const json = JSON.stringify({
+      version: 1,
+      subjects: [{ name: "সাধারণ বিজ্ঞান", color: "#7c3aed", icon: "Atom" }],
+      questions: [
+        {
+          subject_name: "সাধারণ বিজ্ঞান",
+          question_text: "পানির রাসায়নিক সংকেত কী?",
+          question_type: "mcq",
+          option_a: "H2O",
+          option_b: "CO2",
+          option_c: "NaCl",
+          option_d: "O2",
+          correct_answer: "A",
+          difficulty: "easy",
+        },
+      ],
+    });
+
+    const parsed = parseQuestionsFromJson(json);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.subjects).toHaveLength(1);
+    expect(parsed.valid).toHaveLength(1);
+  });
+});
