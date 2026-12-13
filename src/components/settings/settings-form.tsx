@@ -79,12 +79,7 @@ export function SettingsForm({ profile }: { profile: Profile }) {
         <CardContent className="pt-6">
           <form onSubmit={handleSave} className="space-y-4">
             <div>
-              <Label htmlFor="set-email">Email Address</Label>
-              <Input id="set-email" value={profile.email ?? ""} disabled />
-            </div>
-
-            <div>
-              <Label htmlFor="set-name">Display Name</Label>
+              <Label htmlFor="set-name">Workspace / Owner Name</Label>
               <Input
                 id="set-name"
                 required

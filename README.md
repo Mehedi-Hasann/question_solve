@@ -10,7 +10,8 @@ A full-stack **Personal Question Bank & Online Examination System** built with N
 - **CSV / JSON Import, Export & Full Backup/Restore**: UTF-8 BOM CSV export (Excel-compatible for Bengali), JSON export, and full backup/restore.
 - **Timed Online Examination Engine**: Subject-wise exams with configurable question count (or "Include all"), timer with auto-submit, question navigator palette, incremental server persistence, detailed answer review, and separate manual review & self-grading for Written questions.
 - **Random Practice Mode**: Subject-wise random practice with instant answer feedback and explanations.
-- **Authentication & Dark/Light Mode**: Scrypt password hashing, HMAC-signed HTTP-only server sessions, protected routes, and responsive sidebar navigation.
+- **Instant Personal Workspace**: Opens straight into the Dashboard with no login/logout friction, backed permanently by Neon PostgreSQL.
+- **Dark/Light Mode & Responsive UI**: Responsive sidebar navigation, Unicode Bengali typography, and theme switching.
 
 ## Prerequisites
 
@@ -53,7 +54,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), create your private account on `/signup`, and your 10 default subjects will be created automatically.
+Open [http://localhost:3000](http://localhost:3000) to jump straight into your Dashboard — your 10 default subjects are initialized automatically.
 
 ## Verification Commands
 

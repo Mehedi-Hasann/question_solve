@@ -3,14 +3,10 @@ import { requireUser } from "@/lib/auth";
 import { AppShell } from "@/components/app-shell";
 
 async function AuthenticatedLayoutInner({ children }: { children: React.ReactNode }) {
-  const { user, profile } = await requireUser();
-  const displayName = profile?.full_name || user.email.split("@")[0] || "Owner";
+  const { profile } = await requireUser();
+  const workspaceName = profile?.full_name || "Personal Workspace";
 
-  return (
-    <AppShell userEmail={user.email} userName={displayName}>
-      {children}
-    </AppShell>
-  );
+  return <AppShell workspaceName={workspaceName}>{children}</AppShell>;
 }
 
 function ShellSkeleton() {

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   BookOpenCheck,
   LayoutDashboard,
@@ -17,11 +17,9 @@ import {
   X,
   Sun,
   Moon,
-  LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/components/theme-provider";
-import { useToast } from "@/components/toast-provider";
 import { Button } from "@/components/ui/button";
 
 interface NavItem {
@@ -43,32 +41,14 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 interface AppShellProps {
-  userEmail: string;
-  userName: string;
+  workspaceName: string;
   children: React.ReactNode;
 }
 
-export function AppShell({ userEmail, userName, children }: AppShellProps) {
+export function AppShell({ workspaceName, children }: AppShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const { theme, toggleTheme } = useTheme();
-  const { toast } = useToast();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      toast({ title: "Signed out", description: "You have been logged out securely.", type: "info" });
-      router.push("/login");
-      router.refresh();
-    } catch {
-      toast({ title: "Sign out failed", type: "error" });
-    } finally {
-      setSigningOut(false);
-    }
-  };
 
   const isActive = (item: NavItem) => {
     if (item.matchExact) return pathname === item.href;
@@ -130,29 +110,20 @@ export function AppShell({ userEmail, userName, children }: AppShellProps) {
         })}
       </nav>
 
-      <div className="border-t border-slate-200/80 p-4 dark:border-slate-800 space-y-3">
+      <div className="border-t border-slate-200/80 p-4 dark:border-slate-800">
         <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-2.5 dark:bg-slate-900">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600/10 text-sm font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
-            {userName.slice(0, 1).toUpperCase()}
+            {workspaceName.slice(0, 1).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-              {userName}
+              {workspaceName}
             </p>
-            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{userEmail}</p>
+            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+              Permanent Neon Storage
+            </p>
           </div>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-full justify-start text-slate-600 dark:text-slate-300"
-          onClick={handleSignOut}
-          loading={signingOut}
-        >
-          <LogOut className="h-4 w-4" />
-          Sign Out
-        </Button>
       </div>
     </div>
   );
