@@ -64,6 +64,7 @@ async function QuestionBankContent({
         totalPages={paginated.totalPages}
         initialFilters={{
           subjectId,
+          topic: "all",
           search,
           difficulty,
           questionType,

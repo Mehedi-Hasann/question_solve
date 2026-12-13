@@ -55,6 +55,8 @@ export const questionSchema = z
 
 export const startExamSchema = z.object({
   subject_id: z.string().uuid("Select a valid subject"),
+  topic: z.string().trim().max(150).optional().nullable(),
+  topics: z.array(z.string().trim().min(1).max(150)).min(1).optional(),
   title: z.string().trim().max(200).optional(),
   question_count: z.coerce.number().int().min(1).max(500).default(20),
   include_all: z.boolean().default(false),

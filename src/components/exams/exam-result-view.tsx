@@ -115,25 +115,25 @@ export function ExamResultView({ exam, questions }: ExamResultViewProps) {
 
       {/* Score Banner + 8 Metrics */}
       <Card>
-        <CardContent className="p-6 space-y-6">
+        <CardContent className="space-y-6 p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5 dark:border-slate-800">
             <div className="flex items-center gap-4">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
                 <Trophy className="h-7 w-7" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Final Score
                 </p>
-                <p className="text-3xl font-extrabold text-slate-900 dark:text-white">
+                <p className="flex flex-wrap items-baseline gap-x-2 text-3xl font-extrabold text-slate-900 dark:text-white">
                   {Number(exam.percentage).toFixed(1)}%
-                  <span className="ml-2 text-base font-medium text-slate-500 dark:text-slate-400">
+                  <span className="text-base font-medium text-slate-500 dark:text-slate-400">
                     ({exam.obtained_marks} / {exam.total_marks} marks)
                   </span>
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <Clock className="h-4 w-4" />
               Duration limit: {exam.duration_minutes}m · Mode: {exam.selection_mode}
             </div>

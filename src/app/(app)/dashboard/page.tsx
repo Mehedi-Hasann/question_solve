@@ -5,8 +5,6 @@ import {
   ClipboardCheck,
   FileQuestion,
   Trophy,
-  PlusCircle,
-  Shuffle,
   ArrowRight,
   BarChart3,
 } from "lucide-react";
@@ -69,18 +67,6 @@ async function DashboardContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link href="/questions/new">
-            <Button variant="outline">
-              <PlusCircle className="h-4 w-4" />
-              Add Question
-            </Button>
-          </Link>
-          <Link href="/practice">
-            <Button variant="secondary">
-              <Shuffle className="h-4 w-4" />
-              Random Practice
-            </Button>
-          </Link>
           <Link href="/exams/new">
             <Button>
               <ClipboardCheck className="h-4 w-4" />

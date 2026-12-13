@@ -63,6 +63,7 @@ export function ImportExportModal({
     try {
       const res = await importQuestionsAction({
         fallbackSubjectId,
+        assignAllToFallbackSubject: fileName.toLowerCase().endsWith(".csv"),
         questions: parsed.valid,
         backupSubjects: parsed.subjects,
         skipDuplicates,
@@ -144,7 +145,7 @@ export function ImportExportModal({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <Label htmlFor="import-fallback-subj">Fallback Subject</Label>
+              <Label htmlFor="import-fallback-subj">Import Subject</Label>
               <Select
                 id="import-fallback-subj"
                 value={fallbackSubjectId}
@@ -156,6 +157,10 @@ export function ImportExportModal({
                   </option>
                 ))}
               </Select>
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                CSV questions go into the subject selected here. The CSV subject name is ignored;
+                topic values are kept as question topics.
+              </p>
             </div>
 
             <div className="flex items-end pb-2">

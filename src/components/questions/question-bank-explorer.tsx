@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
-  PlusCircle,
   Edit2,
   Trash2,
   ChevronLeft,
@@ -37,8 +36,10 @@ interface QuestionBankExplorerProps {
   page: number;
   totalPages: number;
   fixedSubjectId?: string;
+  topics?: string[];
   initialFilters: {
     subjectId: string;
+    topic: string;
     search: string;
     difficulty: string;
     questionType: string;
@@ -53,6 +54,7 @@ export function QuestionBankExplorer({
   page,
   totalPages,
   fixedSubjectId,
+  topics = [],
   initialFilters,
 }: QuestionBankExplorerProps) {
   const router = useRouter();
@@ -108,12 +110,6 @@ export function QuestionBankExplorer({
     }
   };
 
-  const addQuestionHref = fixedSubjectId
-    ? `/questions/new?subjectId=${fixedSubjectId}`
-    : initialFilters.subjectId !== "all"
-      ? `/questions/new?subjectId=${initialFilters.subjectId}`
-      : "/questions/new";
-
   return (
     <div className="space-y-5">
       {/* Filter & Action Toolbar */}
@@ -140,16 +136,10 @@ export function QuestionBankExplorer({
                 <FileSpreadsheet className="h-4 w-4" />
                 Import / Export
               </Button>
-              <Link href={addQuestionHref}>
-                <Button>
-                  <PlusCircle className="h-4 w-4" />
-                  Add Question
-                </Button>
-              </Link>
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {!fixedSubjectId ? (
               <Select
                 aria-label="Filter by subject"
@@ -160,6 +150,21 @@ export function QuestionBankExplorer({
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
+                  </option>
+                ))}
+              </Select>
+            ) : null}
+
+            {fixedSubjectId ? (
+              <Select
+                aria-label="Filter by topic"
+                value={initialFilters.topic}
+                onChange={(e) => updateParams({ topic: e.target.value })}
+              >
+                <option value="all">All Topics</option>
+                {topics.map((topic) => (
+                  <option key={topic} value={topic}>
+                    {topic}
                   </option>
                 ))}
               </Select>
@@ -176,26 +181,30 @@ export function QuestionBankExplorer({
               <option value="hard">Hard (কঠিন)</option>
             </Select>
 
-            <Select
-              aria-label="Filter by question type"
-              value={initialFilters.questionType}
-              onChange={(e) => updateParams({ questionType: e.target.value })}
-            >
-              <option value="all">All Types (MCQ &amp; Written)</option>
-              <option value="mcq">MCQ Only</option>
-              <option value="written">Written Only</option>
-            </Select>
+            {!fixedSubjectId ? (
+              <Select
+                aria-label="Filter by question type"
+                value={initialFilters.questionType}
+                onChange={(e) => updateParams({ questionType: e.target.value })}
+              >
+                <option value="all">All Types (MCQ &amp; Written)</option>
+                <option value="mcq">MCQ Only</option>
+                <option value="written">Written Only</option>
+              </Select>
+            ) : null}
 
-            <Select
-              aria-label="Sort questions"
-              value={initialFilters.sort}
-              onChange={(e) => updateParams({ sort: e.target.value })}
-            >
-              <option value="newest">Sort: Newest First</option>
-              <option value="oldest">Sort: Oldest First</option>
-              <option value="difficulty_asc">Sort: Easy to Hard</option>
-              <option value="difficulty_desc">Sort: Hard to Easy</option>
-            </Select>
+            {!fixedSubjectId ? (
+              <Select
+                aria-label="Sort questions"
+                value={initialFilters.sort}
+                onChange={(e) => updateParams({ sort: e.target.value })}
+              >
+                <option value="newest">Sort: Newest First</option>
+                <option value="oldest">Sort: Oldest First</option>
+                <option value="difficulty_asc">Sort: Easy to Hard</option>
+                <option value="difficulty_desc">Sort: Hard to Easy</option>
+              </Select>
+            ) : null}
           </div>
         </CardContent>
       </Card>
@@ -220,23 +229,11 @@ export function QuestionBankExplorer({
           title="No questions found"
           description={
             initialFilters.search ||
+            initialFilters.topic !== "all" ||
             initialFilters.difficulty !== "all" ||
             initialFilters.questionType !== "all"
               ? "Try clearing your search or filters to view stored questions."
-              : "Start building your permanent question bank by adding your first question or importing a CSV/JSON file."
-          }
-          action={
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <Link href={addQuestionHref}>
-                <Button>
-                  <PlusCircle className="h-4 w-4" />
-                  Add New Question
-                </Button>
-              </Link>
-              <Button variant="outline" onClick={() => setImportExportOpen(true)}>
-                Import CSV / JSON
-              </Button>
-            </div>
+              : "To add questions, open the relevant subject and use its Add Question option."
           }
         />
       ) : (

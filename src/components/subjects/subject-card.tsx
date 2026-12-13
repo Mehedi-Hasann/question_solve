@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { Edit2, Trash2, ArrowRight, Plus, ClipboardCheck } from "lucide-react";
+import { Edit2, Trash2, ArrowRight, ClipboardCheck } from "lucide-react";
 import { SubjectIcon } from "@/components/subject-icon";
 import { Badge } from "@/components/ui/badge";
 import type { SubjectWithStats } from "@/types/database";
@@ -65,14 +65,14 @@ export function SubjectCard({ subject, onEdit, onDelete }: SubjectCardProps) {
       </div>
 
       <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
             {subject.question_count}
             <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">
               {subject.question_count === 1 ? "Question" : "Questions"}
             </span>
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {subject.mcq_count > 0 ? <Badge variant="info">{subject.mcq_count} MCQ</Badge> : null}
             {subject.written_count > 0 ? (
               <Badge variant="outline">{subject.written_count} Written</Badge>
@@ -82,13 +82,6 @@ export function SubjectCard({ subject, onEdit, onDelete }: SubjectCardProps) {
 
         <div className="flex items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-1.5">
-            <Link
-              href={`/questions/new?subjectId=${subject.id}`}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Q
-            </Link>
             {subject.question_count > 0 ? (
               <Link
                 href={`/exams/new?subjectId=${subject.id}`}

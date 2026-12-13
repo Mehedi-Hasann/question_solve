@@ -2,7 +2,7 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { requireUser } from "@/lib/auth";
-import { getSubjectsWithStats } from "@/lib/data";
+import { getSubjectsWithStats, getTopicsBySubject } from "@/lib/data";
 import { ExamConfigForm } from "@/components/exams/exam-config-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -19,10 +19,12 @@ async function NewExamContent({
 }) {
   const sp = await searchParams;
   const defaultSubjectId = typeof sp.subjectId === "string" ? sp.subjectId : undefined;
+  const defaultTopic = typeof sp.topic === "string" ? sp.topic : undefined;
 
-  const [{ profile }, subjects] = await Promise.all([
+  const [{ profile }, subjects, topicsBySubject] = await Promise.all([
     requireUser(),
     getSubjectsWithStats(),
+    getTopicsBySubject(),
   ]);
 
   return (
@@ -51,7 +53,9 @@ async function NewExamContent({
       ) : (
         <ExamConfigForm
           subjects={subjects}
+          topicsBySubject={topicsBySubject}
           defaultSubjectId={defaultSubjectId}
+          defaultTopic={defaultTopic}
           defaultDurationMinutes={profile?.default_exam_duration ?? 20}
         />
       )}

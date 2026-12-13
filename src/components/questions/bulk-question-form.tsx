@@ -42,9 +42,11 @@ function createEmptyDraft(): DraftQuestionRow {
 
 export function BulkQuestionForm({
   subjects,
+  topicsBySubject,
   defaultSubjectId,
 }: {
   subjects: Subject[];
+  topicsBySubject: Record<string, string[]>;
   defaultSubjectId?: string;
 }) {
   const router = useRouter();
@@ -136,6 +138,11 @@ export function BulkQuestionForm({
               ))}
             </Select>
           </div>
+          <datalist id={`bulk-topics-${subjectId}`}>
+            {(topicsBySubject[subjectId] ?? []).map((topic) => (
+              <option key={topic} value={topic} />
+            ))}
+          </datalist>
 
           <div className="space-y-4">
             {rows.map((row, idx) => (
@@ -238,6 +245,7 @@ export function BulkQuestionForm({
 
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <Input
+                    list={`bulk-topics-${subjectId}`}
                     placeholder="Topic / Chapter (optional)"
                     value={row.topic}
                     onChange={(e) => updateRow(row.id, { topic: e.target.value })}

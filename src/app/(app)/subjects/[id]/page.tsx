@@ -1,14 +1,25 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ClipboardCheck, PlusCircle, Shuffle } from "lucide-react";
-import { getQuestionsPaginated, getSubjectById, getSubjectsWithStats } from "@/lib/data";
+import {
+  ArrowLeft,
+  ClipboardCheck,
+  PlusCircle,
+} from "lucide-react";
+import { requireUser } from "@/lib/auth";
+import {
+  getTopicQuestionCount,
+  getTopicQuestions,
+  getSubjectById,
+  getTopicsBySubject,
+} from "@/lib/data";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageLoadingSkeleton } from "@/components/ui/page-skeleton";
 import { SubjectIcon } from "@/components/subject-icon";
-import { QuestionBankExplorer } from "@/components/questions/question-bank-explorer";
-import type { DifficultyLevel, QuestionType } from "@/types/database";
+import { TopicDeleteButton } from "@/components/subjects/topic-delete-button";
+import { TopicExamDetails } from "@/components/subjects/topic-exam-details";
+import { TopicLink } from "@/components/subjects/topic-link";
 
 export const metadata = {
   title: "Subject Questions",
@@ -24,40 +35,47 @@ async function SubjectDetailContent({
   const { id } = await params;
   const sp = await searchParams;
 
-  const [subject, allSubjects] = await Promise.all([
+  const [{ profile }, subject, topicsBySubject] = await Promise.all([
+    requireUser(),
     getSubjectById(id),
-    getSubjectsWithStats(),
+    getTopicsBySubject(),
   ]);
 
   if (!subject) {
     notFound();
   }
 
-  const search = typeof sp.search === "string" ? sp.search : "";
-  const difficulty =
-    typeof sp.difficulty === "string" && ["easy", "medium", "hard"].includes(sp.difficulty)
-      ? (sp.difficulty as DifficultyLevel)
-      : "all";
-  const questionType =
-    typeof sp.questionType === "string" && ["mcq", "written"].includes(sp.questionType)
-      ? (sp.questionType as QuestionType)
-      : "all";
-  const sort =
-    typeof sp.sort === "string" &&
-    ["newest", "oldest", "difficulty_asc", "difficulty_desc"].includes(sp.sort)
-      ? (sp.sort as "newest" | "oldest" | "difficulty_asc" | "difficulty_desc")
-      : "newest";
-  const page = typeof sp.page === "string" ? Math.max(1, Number(sp.page) || 1) : 1;
+  const topics = topicsBySubject[subject.id] ?? [];
+  const selectedTopic = typeof sp.topic === "string" ? sp.topic : undefined;
+  if (selectedTopic) {
+    if (!topics.includes(selectedTopic)) {
+      notFound();
+    }
 
-  const paginated = await getQuestionsPaginated({
-    subjectId: subject.id,
-    search,
-    difficulty,
-    questionType,
-    sort,
-    page,
-    pageSize: 15,
-  });
+    const showAnswers = sp.answers === "1";
+    const questions = showAnswers
+      ? await getTopicQuestions(subject.id, selectedTopic)
+      : [];
+    const questionCount = showAnswers
+      ? questions.length
+      : await getTopicQuestionCount(subject.id, selectedTopic);
+
+    if (questionCount === 0) {
+      notFound();
+    }
+
+    return (
+      <TopicExamDetails
+        subjectId={subject.id}
+        subjectName={subject.name}
+        topic={selectedTopic}
+        questionCount={questionCount}
+        durationMinutes={profile?.default_exam_duration ?? 20}
+        showAnswers={showAnswers}
+        questions={questions}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -107,40 +125,58 @@ async function SubjectDetailContent({
               </Button>
             </Link>
             {subject.question_count > 0 ? (
-              <>
-                <Link href={`/practice?subjectId=${subject.id}`}>
-                  <Button variant="secondary">
-                    <Shuffle className="h-4 w-4" />
-                    Practice
-                  </Button>
-                </Link>
-                <Link href={`/exams/new?subjectId=${subject.id}`}>
-                  <Button>
-                    <ClipboardCheck className="h-4 w-4" />
-                    Take Exam
-                  </Button>
-                </Link>
-              </>
+              <Link href={`/exams/new?subjectId=${subject.id}`}>
+                <Button>
+                  <ClipboardCheck className="h-4 w-4" />
+                  Take Exam
+                </Button>
+              </Link>
             ) : null}
           </div>
         </div>
       </div>
 
-      <QuestionBankExplorer
-        questions={paginated.questions}
-        subjects={allSubjects}
-        totalCount={paginated.totalCount}
-        page={paginated.page}
-        totalPages={paginated.totalPages}
-        fixedSubjectId={subject.id}
-        initialFilters={{
-          subjectId: subject.id,
-          search,
-          difficulty,
-          questionType,
-          sort,
-        }}
-      />
+      <section
+        aria-labelledby="subject-topics-heading"
+        className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="mb-4">
+          <h2
+            id="subject-topics-heading"
+            className="text-base font-semibold text-slate-900 dark:text-white"
+          >
+            Topics
+          </h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Select a topic to view its exam details and practice options.
+          </p>
+        </div>
+        {topics.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {topics.map((subjectTopic) => (
+              <div key={subjectTopic} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                <TopicLink
+                  subjectId={subject.id}
+                  topic={subjectTopic}
+                />
+                <TopicDeleteButton subjectId={subject.id} topic={subjectTopic} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            No topics yet. Add a question and assign it to a topic to create one here.
+            <Link
+              href={`/questions/new?subjectId=${subject.id}`}
+              className="ml-1 font-semibold text-blue-600 hover:underline dark:text-blue-400"
+            >
+              Add a question
+            </Link>
+            .
+          </div>
+        )}
+      </section>
+
     </div>
   );
 }

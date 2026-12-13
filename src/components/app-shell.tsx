@@ -8,11 +8,9 @@ import {
   LayoutDashboard,
   FolderKanban,
   Library,
-  PlusCircle,
   ClipboardCheck,
   History,
   Settings,
-  Shuffle,
   Menu,
   X,
   Sun,
@@ -33,9 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "All Subjects", href: "/subjects", icon: FolderKanban },
   { label: "Question Bank", href: "/questions", icon: Library, matchExact: true },
-  { label: "Add New Question", href: "/questions/new", icon: PlusCircle },
   { label: "Take Examination", href: "/exams/new", icon: ClipboardCheck },
-  { label: "Random Practice", href: "/practice", icon: Shuffle },
   { label: "Exam History", href: "/exams/history", icon: History },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
@@ -142,7 +138,7 @@ export function AppShell({ workspaceName, children }: AppShellProps) {
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+          <aside className="relative z-10 h-full w-72 max-w-[85vw] border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
             {sidebarContent}
           </aside>
         </div>
@@ -167,11 +163,13 @@ export function AppShell({ workspaceName, children }: AppShellProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            <Link href="/questions/new">
-              <Button size="sm" variant="outline" className="hidden sm:inline-flex">
-                <PlusCircle className="h-4 w-4" />
-                Add Question
-              </Button>
+            <Link
+              href="/exams/new"
+              aria-label="Start exam"
+              title="Start exam"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white hover:bg-blue-700 sm:hidden dark:bg-blue-600 dark:hover:bg-blue-500"
+            >
+              <ClipboardCheck className="h-4 w-4" />
             </Link>
             <Link href="/exams/new">
               <Button size="sm" className="hidden sm:inline-flex">
@@ -190,7 +188,7 @@ export function AppShell({ workspaceName, children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto min-w-0 w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </main>
       </div>

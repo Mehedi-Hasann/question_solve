@@ -33,12 +33,14 @@ export async function createExamAction(
       [user.id, cfg.subject_id]
     );
 
+    const hasSelectedTopics = Boolean(cfg.topics?.length);
     const selected = selectExamQuestions(poolData, {
-      difficultyFilter: cfg.difficulty_filter,
-      questionTypeFilter: cfg.question_type_filter,
+      topicFilters: cfg.topics ?? (cfg.topic ? [cfg.topic] : undefined),
+      difficultyFilter: hasSelectedTopics ? "all" : cfg.difficulty_filter,
+      questionTypeFilter: hasSelectedTopics ? "all" : cfg.question_type_filter,
       selectionMode: cfg.selection_mode,
       count: cfg.question_count,
-      includeAll: cfg.include_all,
+      includeAll: hasSelectedTopics || cfg.include_all,
     });
 
     if (selected.length === 0) {
@@ -50,7 +52,12 @@ export async function createExamAction(
 
     const mcqCount = selected.filter((q) => q.question_type === "mcq").length;
     const writtenCount = selected.length - mcqCount;
-    const examTitle = cfg.title?.trim() || `${subject.name} Examination`;
+    const topicTitle = cfg.topics?.length
+      ? `${cfg.topics.length} Topic${cfg.topics.length === 1 ? "" : "s"}`
+      : cfg.topic;
+    const examTitle =
+      cfg.title?.trim() ||
+      `${subject.name}${topicTitle ? ` — ${topicTitle}` : ""} Examination`;
 
     const examId = await withTransaction(async (client) => {
       const examRes = await client.query<{ id: string }>(
@@ -67,7 +74,7 @@ export async function createExamAction(
           subject.id,
           subject.name,
           examTitle,
-          cfg.difficulty_filter,
+          hasSelectedTopics ? "all" : cfg.difficulty_filter,
           cfg.selection_mode,
           cfg.duration_minutes,
           selected.length,

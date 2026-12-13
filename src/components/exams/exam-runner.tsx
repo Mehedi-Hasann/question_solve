@@ -1,10 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Send,
   CheckCircle2,
@@ -51,10 +49,35 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
   const [submitting, setSubmitting] = useState(false);
   const autoSubmittedRef = useRef(false);
   const answersRef = useRef(answers);
+  const questionRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   useEffect(() => {
     answersRef.current = answers;
   }, [answers]);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visibleQuestions = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort(
+            (a, b) =>
+              Math.abs(a.boundingClientRect.top) - Math.abs(b.boundingClientRect.top)
+          );
+        const activeQuestion = visibleQuestions[0];
+        if (activeQuestion) {
+          setCurrentIndex(Number(activeQuestion.target.getAttribute("data-question-index")));
+        }
+      },
+      { rootMargin: "-15% 0px -70% 0px" }
+    );
+
+    questionRefs.current.forEach((question) => {
+      if (question) observer.observe(question);
+    });
+
+    return () => observer.disconnect();
+  }, [questions.length]);
 
   const performSubmit = useCallback(
     async (isAuto: boolean) => {
@@ -109,209 +132,169 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
     return () => clearInterval(timer);
   }, [exam.started_at, performSubmit, totalAllowedSeconds]);
 
-  const currentQuestion = questions[currentIndex];
-
   const answeredCount = useMemo(
     () => questions.filter((q) => Boolean(answers[q.id]?.trim())).length,
     [answers, questions]
   );
   const unansweredCount = questions.length - answeredCount;
 
-  const handleSelectMcq = async (optionKey: "A" | "B" | "C" | "D") => {
-    if (!currentQuestion) return;
-    const nextVal = answers[currentQuestion.id] === optionKey ? null : optionKey;
-    setAnswers((prev) => ({ ...prev, [currentQuestion.id]: nextVal }));
+  const goToQuestion = (index: number) => {
+    setCurrentIndex(index);
+    questionRefs.current[index]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
+  const handleSelectMcq = async (
+    question: ExamQuestionWithAnswer,
+    optionKey: "A" | "B" | "C" | "D"
+  ) => {
+    const nextVal = answers[question.id] === optionKey ? null : optionKey;
+    setAnswers((prev) => ({ ...prev, [question.id]: nextVal }));
     await saveExamAnswerAction({
       examId: exam.id,
-      examQuestionId: currentQuestion.id,
+      examQuestionId: question.id,
       selectedAnswer: nextVal,
     });
   };
 
-  const handleWrittenChange = (val: string) => {
-    if (!currentQuestion) return;
-    setAnswers((prev) => ({ ...prev, [currentQuestion.id]: val }));
+  const handleWrittenChange = (questionId: string, val: string) => {
+    setAnswers((prev) => ({ ...prev, [questionId]: val }));
   };
 
-  const handleWrittenBlur = async () => {
-    if (!currentQuestion) return;
-    const val = answers[currentQuestion.id]?.trim() || null;
+  const handleWrittenBlur = async (questionId: string) => {
+    const val = answersRef.current[questionId]?.trim() || null;
     await saveExamAnswerAction({
       examId: exam.id,
-      examQuestionId: currentQuestion.id,
+      examQuestionId: questionId,
       selectedAnswer: val,
     });
   };
 
-  if (!currentQuestion) return null;
+  if (questions.length === 0) return null;
 
   const isLowTime = remainingSeconds <= 60;
-  const diff = DIFFICULTY_META[currentQuestion.difficulty];
 
   return (
     <div className="space-y-6">
-      {/* Top Exam Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
-        <div>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {exam.subject_name}
-          </p>
-          <h1 className="text-lg font-bold text-slate-900 dark:text-white">{exam.title}</h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            className={cn(
-              "flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-mono font-bold",
-              isLowTime
-                ? "border-rose-300 bg-rose-50 text-rose-700 animate-pulse dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
-                : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            )}
-          >
-            <Clock className="h-4 w-4" />
-            <span>{formatDuration(remainingSeconds)}</span>
-          </div>
-
-          <Button
-            variant="primary"
-            onClick={() => setConfirmOpen(true)}
-            disabled={submitting}
-          >
-            <Send className="h-4 w-4" />
-            Submit Exam
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-12">
         {/* Question Area */}
-        <div className="lg:col-span-8 space-y-4">
-          <Card>
-            <CardContent className="p-6 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-bold text-blue-600 dark:text-blue-400">
-                    Question {currentIndex + 1} of {questions.length}
-                  </span>
-                  <Badge variant={currentQuestion.question_type === "mcq" ? "info" : "outline"}>
-                    {currentQuestion.question_type === "mcq" ? "MCQ" : "Written"}
-                  </Badge>
-                  <span
-                    className={cn(
-                      "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
-                      diff.badgeClass
-                    )}
-                  >
-                    {diff.label}
-                  </span>
-                  {currentQuestion.topic ? (
-                    <Badge variant="default">{currentQuestion.topic}</Badge>
-                  ) : null}
-                </div>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {currentQuestion.marks} Mark
-                </span>
-              </div>
-
-              <div className="text-base sm:text-lg font-medium text-slate-900 dark:text-slate-100 leading-relaxed">
-                <MathText text={currentQuestion.question_text} />
-              </div>
-
-              {currentQuestion.question_type === "mcq" ? (
-                <div className="space-y-3">
-                  {(
-                    [
-                      ["A", currentQuestion.option_a],
-                      ["B", currentQuestion.option_b],
-                      ["C", currentQuestion.option_c],
-                      ["D", currentQuestion.option_d],
-                    ] as const
-                  ).map(([optKey, optText]) => {
-                    const selected = answers[currentQuestion.id] === optKey;
-                    return (
-                      <button
-                        key={optKey}
-                        type="button"
-                        onClick={() => handleSelectMcq(optKey)}
-                        className={cn(
-                          "flex w-full items-start gap-3.5 rounded-xl border p-4 text-left transition-all cursor-pointer",
-                          selected
-                            ? "border-blue-600 bg-blue-50/80 ring-2 ring-blue-500/20 dark:border-blue-500 dark:bg-blue-950/50"
-                            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-slate-700 dark:hover:bg-slate-900"
-                        )}
-                      >
+        <div className="order-last space-y-4 lg:order-first lg:col-span-8">
+          {questions.map((question, idx) => {
+            const diff = DIFFICULTY_META[question.difficulty];
+            return (
+              <div
+                key={question.id}
+                id={`exam-question-${idx + 1}`}
+                data-question-index={idx}
+                ref={(element) => {
+                  questionRefs.current[idx] = element;
+                }}
+                className="scroll-mt-6"
+              >
+                <Card>
+                  <CardContent className="space-y-6 p-4 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-blue-600 dark:text-blue-400">
+                          Question {idx + 1} of {questions.length}
+                        </span>
+                        <Badge variant={question.question_type === "mcq" ? "info" : "outline"}>
+                          {question.question_type === "mcq" ? "MCQ" : "Written"}
+                        </Badge>
                         <span
                           className={cn(
-                            "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold",
-                            selected
-                              ? "bg-blue-600 text-white"
-                              : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                            "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
+                            diff.badgeClass
                           )}
                         >
-                          {optKey}
+                          {diff.label}
                         </span>
-                        <span className="flex-1 text-sm sm:text-base text-slate-800 dark:text-slate-200 pt-0.5">
-                          <MathText text={optText} />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Your Written Answer
-                  </label>
-                  <Textarea
-                    rows={6}
-                    placeholder="Type your detailed answer here (Bengali, English, or notes). Written answers are shown separately for manual review after submission."
-                    value={answers[currentQuestion.id] ?? ""}
-                    onChange={(e) => handleWrittenChange(e.target.value)}
-                    onBlur={handleWrittenBlur}
-                  />
-                </div>
-              )}
+                        {question.topic ? (
+                          <Badge variant="default">{question.topic}</Badge>
+                        ) : null}
+                      </div>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {question.marks} Mark
+                      </span>
+                    </div>
 
-              <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={currentIndex === 0}
-                  onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                  Previous
-                </Button>
+                    <div className="text-base font-medium leading-relaxed text-slate-900 dark:text-slate-100 sm:text-lg">
+                      <MathText text={question.question_text} />
+                    </div>
 
-                {currentIndex < questions.length - 1 ? (
-                  <Button
-                    type="button"
-                    onClick={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
-                  >
-                    Next
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                ) : (
-                  <Button type="button" onClick={() => setConfirmOpen(true)}>
-                    <Send className="h-4 w-4" />
-                    Finish &amp; Submit
-                  </Button>
-                )}
+                    {question.question_type === "mcq" ? (
+                      <div className="space-y-3">
+                        {(
+                          [
+                            ["A", question.option_a],
+                            ["B", question.option_b],
+                            ["C", question.option_c],
+                            ["D", question.option_d],
+                          ] as const
+                        ).map(([optKey, optText]) => {
+                          const selected = answers[question.id] === optKey;
+                          return (
+                            <button
+                              key={optKey}
+                              type="button"
+                              onClick={() => handleSelectMcq(question, optKey)}
+                              className={cn(
+                                "flex w-full cursor-pointer items-start gap-3.5 rounded-xl border p-4 text-left transition-all",
+                                selected
+                                  ? "border-blue-600 bg-blue-50/80 ring-2 ring-blue-500/20 dark:border-blue-500 dark:bg-blue-950/50"
+                                  : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:border-slate-700 dark:hover:bg-slate-900"
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold",
+                                  selected
+                                    ? "bg-blue-600 text-white"
+                                    : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                )}
+                              >
+                                {optKey}
+                              </span>
+                              <span className="flex-1 pt-0.5 text-sm text-slate-800 dark:text-slate-200 sm:text-base">
+                                <MathText text={optText} />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <label
+                          htmlFor={`answer-${question.id}`}
+                          className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                        >
+                          Your Written Answer
+                        </label>
+                        <Textarea
+                          id={`answer-${question.id}`}
+                          rows={6}
+                          placeholder="Type your detailed answer here (Bengali, English, or notes). Written answers are shown separately for manual review after submission."
+                          value={answers[question.id] ?? ""}
+                          onChange={(e) => handleWrittenChange(question.id, e.target.value)}
+                          onBlur={() => handleWrittenBlur(question.id)}
+                        />
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
               </div>
-            </CardContent>
-          </Card>
+            );
+          })}
         </div>
 
         {/* Question Navigation Palette */}
-        <div className="lg:col-span-4 space-y-4">
+        <div className="sticky top-[4.5rem] z-20 order-first self-stretch space-y-4 bg-slate-50/95 py-2 backdrop-blur dark:bg-slate-950/95 lg:top-4 lg:order-last lg:col-span-4 lg:self-start lg:bg-transparent lg:py-0 lg:backdrop-blur-none">
           <Card>
-            <CardContent className="p-5 space-y-4">
+            <CardContent className="space-y-4 p-4 sm:p-5">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                   Question Navigator
                 </h2>
-                <div className="mt-2 flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
                     Answered ({answeredCount})
@@ -331,7 +314,9 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
                     <button
                       key={q.id}
                       type="button"
-                      onClick={() => setCurrentIndex(idx)}
+                      onClick={() => goToQuestion(idx)}
+                      aria-label={`Go to question ${idx + 1}`}
+                      aria-current={isCurrent ? "true" : undefined}
                       className={cn(
                         "h-10 rounded-xl text-xs font-bold transition-all cursor-pointer border",
                         isCurrent && "ring-2 ring-blue-500 ring-offset-2 dark:ring-offset-slate-900",
@@ -355,6 +340,43 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
                   </span>
                 </div>
               ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="space-y-4 p-4 sm:p-5">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  {exam.subject_name}
+                </p>
+                <h1 className="mt-1 break-words text-base font-bold text-slate-900 dark:text-white">
+                  {exam.title}
+                </h1>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className={cn(
+                    "flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-mono font-bold",
+                    isLowTime
+                      ? "border-rose-300 bg-rose-50 text-rose-700 animate-pulse dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                      : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  )}
+                >
+                  <Clock className="h-4 w-4" />
+                  <span>{formatDuration(remainingSeconds)}</span>
+                </div>
+
+                <Button
+                  variant="primary"
+                  onClick={() => setConfirmOpen(true)}
+                  disabled={submitting}
+                  className="flex-1"
+                >
+                  <Send className="h-4 w-4" />
+                  Submit Exam
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </div>

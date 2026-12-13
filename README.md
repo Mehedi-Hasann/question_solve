@@ -8,8 +8,8 @@ A full-stack **Personal Question Bank & Online Examination System** built with N
 - **Permanent Question Bank** in PostgreSQL (`auth_users`, `auth_sessions`, `profiles`, `subjects`, `questions`, `exams`, `exam_questions`, `exam_answers`) supporting MCQ & Written questions, difficulty levels, topics, explanations, Unicode Bengali & English text, and LaTeX math (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`).
 - **Bulk Entry, Duplicate Detection, Search & Filters**: Keyword search, difficulty & type filters, sorting, pagination, and automatic duplicate detection warnings.
 - **CSV / JSON Import, Export & Full Backup/Restore**: UTF-8 BOM CSV export (Excel-compatible for Bengali), JSON export, and full backup/restore.
-- **Timed Online Examination Engine**: Subject-wise exams with configurable question count (or "Include all"), timer with auto-submit, question navigator palette, incremental server persistence, detailed answer review, and separate manual review & self-grading for Written questions.
-- **Random Practice Mode**: Subject-wise random practice with instant answer feedback and explanations.
+- **Timed Online Examination Engine**: Subject-wise exams default to chronological question order, with configurable question count (or "Include all"), timer with auto-submit, question navigator palette, incremental server persistence, detailed answer review, and separate manual review & self-grading for Written questions.
+- **Topic-based Timed Exams**: Organize questions under subject-specific topics and choose one or multiple topics when configuring an exam. Exams include all questions from the selected topics, in sequential order by default. Deleting a topic removes its questions and matching exam-history snapshots, then recalculates affected results.
 - **Instant Personal Workspace**: Opens straight into the Dashboard with no login/logout friction, backed permanently by Neon PostgreSQL.
 - **Dark/Light Mode & Responsive UI**: Responsive sidebar navigation, Unicode Bengali typography, and theme switching.
 

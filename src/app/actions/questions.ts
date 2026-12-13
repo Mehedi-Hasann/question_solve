@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { queryOne, withTransaction } from "@/lib/db";
 import { questionSchema, type QuestionInput } from "@/lib/validations";
+import { summarizeRemainingExamQuestions } from "@/lib/exam-engine";
 import { normalizeQuestionText, slugify } from "@/lib/utils";
 import type { ParsedImportQuestion } from "@/lib/import-export";
 import type { Question } from "@/types/database";
@@ -171,6 +173,155 @@ export async function deleteQuestionAction(
   }
 }
 
+export async function deleteTopicAction(
+  subjectId: string,
+  topic: string
+): Promise<
+  | { ok: true; deletedQuestionCount: number; deletedExamQuestionCount: number }
+  | { ok: false; error: string }
+> {
+  const parsedSubjectId = z.string().uuid().safeParse(subjectId);
+  const parsedTopic = z.string().trim().min(1).max(150).safeParse(topic);
+  if (!parsedSubjectId.success || !parsedTopic.success) {
+    return { ok: false, error: "Invalid subject or topic." };
+  }
+
+  const { user } = await requireUser();
+
+  try {
+    const deletion = await withTransaction(async (client) => {
+      const targetQuestions = await client.query<{ id: string }>(
+        `SELECT id
+         FROM public.questions
+         WHERE user_id = $1 AND subject_id = $2 AND topic = $3
+         FOR UPDATE`,
+        [user.id, parsedSubjectId.data, parsedTopic.data]
+      );
+      const questionIds = targetQuestions.rows.map((row) => row.id);
+      if (questionIds.length === 0) {
+        return {
+          deletedQuestionCount: 0,
+          deletedExamQuestionCount: 0,
+          affectedExamIds: [] as string[],
+        };
+      }
+
+      const deletedExamQuestions = await client.query<{ exam_id: string }>(
+        `DELETE FROM public.exam_questions eq
+         WHERE eq.user_id = $1
+           AND (
+             eq.question_id = ANY($2::uuid[])
+             OR (
+               eq.topic = $3
+               AND EXISTS (
+                 SELECT 1
+                 FROM public.exams e
+                 WHERE e.id = eq.exam_id
+                   AND e.user_id = $1
+                   AND e.subject_id = $4
+               )
+             )
+           )
+         RETURNING exam_id`,
+        [user.id, questionIds, parsedTopic.data, parsedSubjectId.data]
+      );
+
+      await client.query(
+        `DELETE FROM public.questions
+         WHERE user_id = $1 AND subject_id = $2 AND id = ANY($3::uuid[])`,
+        [user.id, parsedSubjectId.data, questionIds]
+      );
+
+      const affectedExamIds = [...new Set(deletedExamQuestions.rows.map((row) => row.exam_id))];
+      for (const examId of affectedExamIds) {
+        const remaining = await client.query<{
+          question_type: "mcq" | "written";
+          marks: string | number;
+          selected_answer: string | null;
+          is_correct: boolean | null;
+          review_status:
+            | "auto"
+            | "pending_review"
+            | "reviewed_correct"
+            | "reviewed_partial"
+            | "reviewed_incorrect"
+            | null;
+          awarded_marks: string | number | null;
+        }>(
+          `SELECT
+             eq.question_type,
+             eq.marks,
+             ea.selected_answer,
+             ea.is_correct,
+             ea.review_status,
+             ea.awarded_marks
+           FROM public.exam_questions eq
+           LEFT JOIN public.exam_answers ea
+             ON ea.exam_id = eq.exam_id
+            AND ea.exam_question_id = eq.id
+            AND ea.user_id = eq.user_id
+           WHERE eq.exam_id = $1 AND eq.user_id = $2`,
+          [examId, user.id]
+        );
+        const summary = summarizeRemainingExamQuestions(remaining.rows);
+
+        await client.query(
+          `UPDATE public.exams
+           SET total_questions = $1,
+               mcq_count = $2,
+               written_count = $3,
+               correct_count = $4,
+               incorrect_count = $5,
+               unanswered_count = $6,
+               total_marks = $7,
+               obtained_marks = $8,
+               percentage = $9
+           WHERE id = $10 AND user_id = $11`,
+          [
+            summary.total_questions,
+            summary.mcq_count,
+            summary.written_count,
+            summary.correct_count,
+            summary.incorrect_count,
+            summary.unanswered_count,
+            summary.total_marks,
+            summary.obtained_marks,
+            summary.percentage,
+            examId,
+            user.id,
+          ]
+        );
+      }
+
+      return {
+        deletedQuestionCount: questionIds.length,
+        deletedExamQuestionCount: deletedExamQuestions.rowCount ?? 0,
+        affectedExamIds,
+      };
+    });
+
+    if (deletion.deletedQuestionCount === 0) {
+      return { ok: false, error: "Topic not found or it has no questions." };
+    }
+
+    revalidatePath("/dashboard");
+    revalidatePath("/subjects");
+    revalidatePath(`/subjects/${parsedSubjectId.data}`);
+    revalidatePath("/questions");
+    revalidatePath("/exams/history");
+    for (const examId of deletion.affectedExamIds) {
+      revalidatePath(`/exams/${examId}/result`);
+    }
+    return {
+      ok: true,
+      deletedQuestionCount: deletion.deletedQuestionCount,
+      deletedExamQuestionCount: deletion.deletedExamQuestionCount,
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Database error." };
+  }
+}
+
 export async function bulkCreateQuestionsAction(
   items: QuestionInput[]
 ): Promise<{ ok: true; insertedCount: number } | { ok: false; error: string }> {
@@ -231,6 +382,7 @@ export async function bulkCreateQuestionsAction(
 
 export async function importQuestionsAction(payload: {
   fallbackSubjectId: string;
+  assignAllToFallbackSubject?: boolean;
   questions: ParsedImportQuestion[];
   backupSubjects?: Array<{
     name: string;
@@ -256,6 +408,9 @@ export async function importQuestionsAction(payload: {
         `SELECT id, name FROM public.subjects WHERE user_id = $1`,
         [user.id]
       );
+      if (!existingSubjectsRes.rows.some((subject) => subject.id === payload.fallbackSubjectId)) {
+        throw new Error("Selected import subject was not found.");
+      }
 
       const subjectByName = new Map<string, string>();
       for (const s of existingSubjectsRes.rows) {
@@ -263,11 +418,13 @@ export async function importQuestionsAction(payload: {
       }
 
       const neededSubjectNames = new Set<string>();
-      for (const s of payload.backupSubjects ?? []) {
-        if (s.name.trim()) neededSubjectNames.add(s.name.trim());
-      }
-      for (const q of payload.questions) {
-        if (q.subject_name?.trim()) neededSubjectNames.add(q.subject_name.trim());
+      if (!payload.assignAllToFallbackSubject) {
+        for (const s of payload.backupSubjects ?? []) {
+          if (s.name.trim()) neededSubjectNames.add(s.name.trim());
+        }
+        for (const q of payload.questions) {
+          if (q.subject_name?.trim()) neededSubjectNames.add(q.subject_name.trim());
+        }
       }
 
       let orderCounter = existingSubjectsRes.rows.length + 1;
@@ -316,7 +473,9 @@ export async function importQuestionsAction(payload: {
 
       for (const q of payload.questions) {
         const resolvedSubjectId =
-          (q.subject_name && subjectByName.get(q.subject_name.trim().toLowerCase())) ||
+          (payload.assignAllToFallbackSubject
+            ? undefined
+            : q.subject_name && subjectByName.get(q.subject_name.trim().toLowerCase())) ||
           payload.fallbackSubjectId;
 
         const normKey = `${resolvedSubjectId}::${normalizeQuestionText(q.question_text)}`;
@@ -356,6 +515,7 @@ export async function importQuestionsAction(payload: {
 
     revalidatePath("/dashboard");
     revalidatePath("/subjects");
+    revalidatePath(`/subjects/${payload.fallbackSubjectId}`);
     revalidatePath("/questions");
     return { ok: true, ...result };
   } catch (err) {

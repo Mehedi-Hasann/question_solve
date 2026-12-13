@@ -17,12 +17,14 @@ import type { DifficultyLevel, Question, QuestionType, Subject } from "@/types/d
 
 interface QuestionFormProps {
   subjects: Subject[];
+  topicsBySubject: Record<string, string[]>;
   initialQuestion?: Question | null;
   defaultSubjectId?: string;
 }
 
 export function QuestionForm({
   subjects,
+  topicsBySubject,
   initialQuestion,
   defaultSubjectId,
 }: QuestionFormProps) {
@@ -256,10 +258,19 @@ export function QuestionForm({
               <Label htmlFor="q-topic">Topic or Chapter (Optional)</Label>
               <Input
                 id="q-topic"
+                list={`question-topics-${subjectId}`}
                 placeholder="e.g., সমাস, Tense, মুক্তিযুদ্ধ, Algebra"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
               />
+              <datalist id={`question-topics-${subjectId}`}>
+                {(topicsBySubject[subjectId] ?? []).map((subjectTopic) => (
+                  <option key={subjectTopic} value={subjectTopic} />
+                ))}
+              </datalist>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Topics are grouped within this subject. Choose an existing topic or type a new one.
+              </p>
             </div>
           </div>
 

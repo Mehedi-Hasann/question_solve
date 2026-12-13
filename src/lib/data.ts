@@ -103,6 +103,46 @@ export async function getSubjectById(subjectId: string): Promise<SubjectWithStat
   };
 }
 
+export async function getTopicsBySubject(): Promise<Record<string, string[]>> {
+  const { user } = await requireUser();
+  const rows = await query<{ subject_id: string; topic: string }>(
+    `SELECT subject_id, topic
+     FROM public.questions
+     WHERE user_id = $1 AND topic IS NOT NULL AND btrim(topic) <> ''
+     GROUP BY subject_id, topic
+     ORDER BY subject_id, lower(topic), topic`,
+    [user.id]
+  );
+
+  const topicsBySubject: Record<string, string[]> = {};
+  for (const row of rows) {
+    (topicsBySubject[row.subject_id] ??= []).push(row.topic);
+  }
+  return topicsBySubject;
+}
+
+export async function getTopicQuestionCount(subjectId: string, topic: string): Promise<number> {
+  const { user } = await requireUser();
+  const row = await queryOne<{ question_count: number }>(
+    `SELECT COUNT(*)::int AS question_count
+     FROM public.questions
+     WHERE user_id = $1 AND subject_id = $2 AND topic = $3`,
+    [user.id, subjectId, topic]
+  );
+  return Number(row?.question_count ?? 0);
+}
+
+export async function getTopicQuestions(subjectId: string, topic: string): Promise<Question[]> {
+  const { user } = await requireUser();
+  return query<Question>(
+    `SELECT *
+     FROM public.questions
+     WHERE user_id = $1 AND subject_id = $2 AND topic = $3
+     ORDER BY created_at ASC, id ASC`,
+    [user.id, subjectId, topic]
+  );
+}
+
 export async function getDashboardData(): Promise<{
   stats: DashboardStats;
   subjects: SubjectWithStats[];
@@ -151,6 +191,7 @@ export async function getDashboardData(): Promise<{
 
 export interface QuestionQueryFilters {
   subjectId?: string;
+  topic?: string;
   search?: string;
   difficulty?: "all" | DifficultyLevel;
   questionType?: "all" | QuestionType;
@@ -177,6 +218,10 @@ export async function getQuestionsPaginated(filters: QuestionQueryFilters): Prom
   if (filters.subjectId && filters.subjectId !== "all") {
     params.push(filters.subjectId);
     conditions.push(`q.subject_id = $${params.length}`);
+  }
+  if (filters.topic && filters.topic !== "all") {
+    params.push(filters.topic);
+    conditions.push(`q.topic = $${params.length}`);
   }
   if (filters.difficulty && filters.difficulty !== "all") {
     params.push(filters.difficulty);

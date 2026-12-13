@@ -2,7 +2,7 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getQuestionById, getSubjectsWithStats } from "@/lib/data";
+import { getQuestionById, getSubjectsWithStats, getTopicsBySubject } from "@/lib/data";
 import { QuestionForm } from "@/components/questions/question-form";
 import { PageLoadingSkeleton } from "@/components/ui/page-skeleton";
 
@@ -16,9 +16,10 @@ async function EditQuestionContent({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [question, subjects] = await Promise.all([
+  const [question, subjects, topicsBySubject] = await Promise.all([
     getQuestionById(id),
     getSubjectsWithStats(),
+    getTopicsBySubject(),
   ]);
 
   if (!question) {
@@ -43,7 +44,11 @@ async function EditQuestionContent({
         </p>
       </div>
 
-      <QuestionForm subjects={subjects} initialQuestion={question} />
+      <QuestionForm
+        subjects={subjects}
+        topicsBySubject={topicsBySubject}
+        initialQuestion={question}
+      />
     </div>
   );
 }

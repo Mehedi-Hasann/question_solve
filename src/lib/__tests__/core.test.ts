@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { evaluateExamSubmission, selectExamQuestions } from "@/lib/exam-engine";
+import {
+  evaluateExamSubmission,
+  selectExamQuestions,
+  summarizeRemainingExamQuestions,
+} from "@/lib/exam-engine";
 import {
   parseQuestionsFromCsv,
   parseQuestionsFromJson,
   serializeQuestionsToCsv,
 } from "@/lib/import-export";
 import { parseMathSegments } from "@/lib/math-parser";
-import { questionSchema, subjectSchema } from "@/lib/validations";
+import { questionSchema, startExamSchema, subjectSchema } from "@/lib/validations";
 import type { Question } from "@/types/database";
 
 describe("parseMathSegments", () => {
@@ -64,6 +68,22 @@ describe("validations", () => {
       name: "বাংলা ভাষা ও সাহিত্য",
       color: "#059669",
       icon: "BookOpen",
+    });
+    expect(res.success).toBe(true);
+  });
+
+  it("accepts a topic when configuring an exam", () => {
+    const res = startExamSchema.safeParse({
+      subject_id: "11111111-1111-4111-8111-111111111111",
+      topic: "বাংলা সাহিত্য",
+    });
+    expect(res.success).toBe(true);
+  });
+
+  it("accepts multiple topics when configuring an exam", () => {
+    const res = startExamSchema.safeParse({
+      subject_id: "11111111-1111-4111-8111-111111111111",
+      topics: ["বাংলা সাহিত্য", "বাংলা ব্যাকরণ"],
     });
     expect(res.success).toBe(true);
   });
@@ -132,6 +152,107 @@ describe("exam-engine", () => {
       includeAll: false,
     });
     expect(selected.map((q) => q.id)).toEqual(["q2"]);
+  });
+
+  it("uses a stable order when sequential questions share a creation time", () => {
+    const sameTimePool = [
+      { ...samplePool[1], created_at: "2026-01-01T00:00:00Z" },
+      { ...samplePool[0], created_at: "2026-01-01T00:00:00Z" },
+    ];
+    const selected = selectExamQuestions(sameTimePool, {
+      difficultyFilter: "all",
+      selectionMode: "sequential",
+      count: 10,
+      includeAll: true,
+    });
+
+    expect(selected.map((q) => q.id)).toEqual(["q1", "q2"]);
+  });
+
+  it("limits an exam to the selected topic", () => {
+    const topicPool = samplePool.map((q) =>
+      q.id === "q1"
+        ? { ...q, topic: "সাহিত্য" }
+        : q.id === "q2"
+          ? { ...q, topic: "ইতিহাস" }
+          : q
+    );
+    const selected = selectExamQuestions(topicPool, {
+      topicFilter: "সাহিত্য",
+      difficultyFilter: "all",
+      selectionMode: "sequential",
+      count: 10,
+      includeAll: true,
+    });
+    expect(selected.map((q) => q.id)).toEqual(["q1"]);
+  });
+
+  it("includes every question from multiple selected topics in sequence", () => {
+    const topicPool = samplePool.map((q) =>
+      q.id === "q1"
+        ? { ...q, topic: "সাহিত্য" }
+        : q.id === "q2"
+          ? { ...q, topic: "ইতিহাস" }
+          : { ...q, topic: "সাহিত্য" }
+    );
+    const selected = selectExamQuestions(topicPool, {
+      topicFilters: ["সাহিত্য", "ইতিহাস"],
+      difficultyFilter: "all",
+      selectionMode: "sequential",
+      count: 1,
+      includeAll: true,
+    });
+
+    expect(selected.map((q) => q.id)).toEqual(["q1", "q2", "q3"]);
+  });
+
+  it("recalculates exam results after topic questions are removed", () => {
+    const summary = summarizeRemainingExamQuestions([
+      {
+        question_type: "mcq",
+        marks: 1,
+        selected_answer: "A",
+        is_correct: true,
+        review_status: "auto",
+        awarded_marks: 1,
+      },
+      {
+        question_type: "mcq",
+        marks: 1,
+        selected_answer: "D",
+        is_correct: false,
+        review_status: "auto",
+        awarded_marks: 0,
+      },
+      {
+        question_type: "written",
+        marks: 2,
+        selected_answer: "Answer",
+        is_correct: null,
+        review_status: "reviewed_partial",
+        awarded_marks: 1,
+      },
+      {
+        question_type: "written",
+        marks: 1,
+        selected_answer: null,
+        is_correct: null,
+        review_status: "pending_review",
+        awarded_marks: 0,
+      },
+    ]);
+
+    expect(summary).toEqual({
+      total_questions: 4,
+      mcq_count: 2,
+      written_count: 2,
+      correct_count: 1,
+      incorrect_count: 1,
+      unanswered_count: 1,
+      total_marks: 4,
+      obtained_marks: 2,
+      percentage: 50,
+    });
   });
 
   it("grades MCQ answers and flags written answers as pending_review", () => {

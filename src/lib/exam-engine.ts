@@ -4,6 +4,7 @@ import type {
   ExamQuestion,
   ExamSelectionMode,
   Question,
+  QuestionType,
 } from "@/types/database";
 
 export function shuffleArray<T>(items: T[]): T[] {
@@ -18,6 +19,8 @@ export function shuffleArray<T>(items: T[]): T[] {
 export function selectExamQuestions(
   pool: Question[],
   options: {
+    topicFilter?: string;
+    topicFilters?: string[];
     difficultyFilter: "all" | DifficultyLevel;
     questionTypeFilter?: "all" | "mcq" | "written";
     selectionMode: ExamSelectionMode;
@@ -26,6 +29,13 @@ export function selectExamQuestions(
   }
 ): Question[] {
   let filtered = pool;
+
+  if (options.topicFilters?.length) {
+    const selectedTopics = new Set(options.topicFilters);
+    filtered = filtered.filter((q) => q.topic !== null && selectedTopics.has(q.topic));
+  } else if (options.topicFilter) {
+    filtered = filtered.filter((q) => q.topic === options.topicFilter);
+  }
 
   if (options.difficultyFilter !== "all") {
     filtered = filtered.filter((q) => q.difficulty === options.difficultyFilter);
@@ -39,7 +49,9 @@ export function selectExamQuestions(
     options.selectionMode === "random"
       ? shuffleArray(filtered)
       : [...filtered].sort(
-          (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+          (a, b) =>
+            new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
+            a.id.localeCompare(b.id)
         );
 
   if (options.includeAll) {
@@ -47,6 +59,73 @@ export function selectExamQuestions(
   }
 
   return ordered.slice(0, Math.max(1, options.count));
+}
+
+export interface RemainingExamQuestion {
+  question_type: QuestionType;
+  marks: number | string;
+  selected_answer: string | null;
+  is_correct: boolean | null;
+  review_status: AnswerReviewStatus | null;
+  awarded_marks: number | string | null;
+}
+
+export function summarizeRemainingExamQuestions(questions: RemainingExamQuestion[]) {
+  let mcqCount = 0;
+  let writtenCount = 0;
+  let correctCount = 0;
+  let incorrectCount = 0;
+  let unansweredCount = 0;
+  let mcqMarks = 0;
+  let reviewedWrittenMarks = 0;
+  let obtainedMarks = 0;
+
+  for (const question of questions) {
+    const marks = Number(question.marks) || 1;
+    const answered = Boolean(question.selected_answer?.trim());
+
+    if (!answered) unansweredCount += 1;
+
+    if (question.question_type === "mcq") {
+      mcqCount += 1;
+      mcqMarks += marks;
+      if (answered && question.is_correct === true) {
+        correctCount += 1;
+        obtainedMarks += marks;
+      } else if (answered && question.is_correct === false) {
+        incorrectCount += 1;
+      }
+    } else {
+      writtenCount += 1;
+      if (
+        ["reviewed_correct", "reviewed_partial", "reviewed_incorrect"].includes(
+          question.review_status ?? ""
+        )
+      ) {
+        reviewedWrittenMarks += marks;
+        obtainedMarks += Number(question.awarded_marks ?? 0);
+      }
+    }
+  }
+
+  const totalMarks =
+    mcqMarks > 0
+      ? mcqMarks + reviewedWrittenMarks
+      : reviewedWrittenMarks > 0
+        ? reviewedWrittenMarks
+        : questions.length;
+
+  return {
+    total_questions: questions.length,
+    mcq_count: mcqCount,
+    written_count: writtenCount,
+    correct_count: correctCount,
+    incorrect_count: incorrectCount,
+    unanswered_count: unansweredCount,
+    total_marks: Number(totalMarks.toFixed(2)),
+    obtained_marks: Number(obtainedMarks.toFixed(2)),
+    percentage: totalMarks > 0 ? Number(((obtainedMarks / totalMarks) * 100).toFixed(2)) : 0,
+  };
 }
 
 export interface GradedAnswerRecord {
