@@ -88,7 +88,7 @@ export function ExamResultView({ exam, questions }: ExamResultViewProps) {
         <div>
           <Link
             href="/exams/history"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 mb-2"
+            className="mb-2 hidden items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 lg:inline-flex"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Exam History

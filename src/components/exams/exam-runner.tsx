@@ -178,6 +178,28 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-12">
         {/* Question Area */}
         <div className="order-last space-y-4 lg:order-first lg:col-span-8">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 lg:hidden">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {exam.subject_name}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {answeredCount} of {questions.length} answered
+              </p>
+            </div>
+            <div
+              className={cn(
+                "flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-mono font-bold",
+                isLowTime
+                  ? "border-rose-300 bg-rose-50 text-rose-700 animate-pulse dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                  : "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              )}
+            >
+              <Clock className="h-4 w-4" />
+              <span>{formatDuration(remainingSeconds)}</span>
+            </div>
+          </div>
+
           {questions.map((question, idx) => {
             const diff = DIFFICULTY_META[question.difficulty];
             return (
@@ -284,10 +306,29 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
               </div>
             );
           })}
+
+          <Card className="lg:hidden">
+            <CardContent className="space-y-3 p-4">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {unansweredCount > 0
+                  ? `${unansweredCount} question(s) unanswered.`
+                  : "All questions answered."}
+              </p>
+              <Button
+                variant="primary"
+                onClick={() => setConfirmOpen(true)}
+                disabled={submitting}
+                className="w-full"
+              >
+                <Send className="h-4 w-4" />
+                Submit Exam
+              </Button>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Question Navigation Palette */}
-        <div className="sticky top-[4.5rem] z-20 order-first self-stretch space-y-4 bg-slate-50/95 py-2 backdrop-blur dark:bg-slate-950/95 lg:top-4 lg:order-last lg:col-span-4 lg:self-start lg:bg-transparent lg:py-0 lg:backdrop-blur-none">
+        <div className="hidden space-y-4 lg:sticky lg:top-4 lg:z-20 lg:order-last lg:col-span-4 lg:block lg:self-start">
           <Card>
             <CardContent className="space-y-4 p-4 sm:p-5">
               <div>

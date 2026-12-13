@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpenCheck,
   LayoutDashboard,
@@ -27,14 +27,15 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   matchExact?: boolean;
+  mobileHidden?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, mobileHidden: true },
   { label: "All Subjects", href: "/subjects", icon: FolderKanban },
   { label: "Question Bank", href: "/questions", icon: Library, matchExact: true },
   { label: "Take Examination", href: "/exams/new", icon: ClipboardCheck },
-  { label: "Exam History", href: "/exams/history", icon: History },
+  { label: "Exam History", href: "/exams/history", icon: History, mobileHidden: true },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -47,8 +48,25 @@ interface AppShellProps {
 
 export function AppShell({ workspaceName, username, role, children }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    const mobileViewport = window.matchMedia("(max-width: 1023px)");
+    const redirectToSubjects = () => {
+      if (
+        mobileViewport.matches &&
+        (pathname === "/dashboard" || pathname === "/exams/history")
+      ) {
+        router.replace("/subjects");
+      }
+    };
+
+    redirectToSubjects();
+    mobileViewport.addEventListener("change", redirectToSubjects);
+    return () => mobileViewport.removeEventListener("change", redirectToSubjects);
+  }, [pathname, router]);
 
   const isActive = (item: NavItem) => {
     if (item.matchExact) return pathname === item.href;
@@ -93,6 +111,7 @@ export function AppShell({ workspaceName, username, role, children }: AppShellPr
               onClick={() => setMobileOpen(false)}
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
+                item.mobileHidden && "hidden lg:flex",
                 active
                   ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
                   : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100"
