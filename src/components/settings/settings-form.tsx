@@ -11,7 +11,13 @@ import { useTheme } from "@/components/theme-provider";
 import { useToast } from "@/components/toast-provider";
 import type { Profile } from "@/types/database";
 
-export function SettingsForm({ profile }: { profile: Profile }) {
+export function SettingsForm({
+  profile,
+  canManage,
+}: {
+  profile: Profile;
+  canManage: boolean;
+}) {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const { toast } = useToast();
@@ -147,21 +153,23 @@ export function SettingsForm({ profile }: { profile: Profile }) {
             </Button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-            <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Restore Default 10 Subjects
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Safely adds any missing default Bengali &amp; English subjects without affecting existing
-                ones.
-              </p>
+          {canManage ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+              <div>
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Restore Default 10 Subjects
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Safely adds any missing default Bengali &amp; English subjects without affecting existing
+                  ones.
+                </p>
+              </div>
+              <Button variant="outline" onClick={handleRestoreDefaults} loading={restoring}>
+                <RotateCcw className="h-4 w-4" />
+                Restore Defaults
+              </Button>
             </div>
-            <Button variant="outline" onClick={handleRestoreDefaults} loading={restoring}>
-              <RotateCcw className="h-4 w-4" />
-              Restore Defaults
-            </Button>
-          </div>
+          ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
             <div>

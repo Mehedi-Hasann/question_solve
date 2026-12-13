@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { getQuestionBankOwnerId, requireUser } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import type {
   DashboardStats,
@@ -23,7 +23,8 @@ function mapExamRow(row: Record<string, unknown>): Exam {
 }
 
 export async function getSubjectsWithStats(): Promise<SubjectWithStats[]> {
-  const { user } = await requireUser();
+  await requireUser();
+  const ownerId = await getQuestionBankOwnerId();
 
   const rows = await query<
     SubjectWithStats & {
@@ -49,7 +50,7 @@ export async function getSubjectsWithStats(): Promise<SubjectWithStats[]> {
      WHERE s.user_id = $1
      GROUP BY s.id
      ORDER BY s.sort_order ASC, s.created_at ASC`,
-    [user.id]
+    [ownerId]
   );
 
   return rows.map((r) => ({
@@ -64,7 +65,8 @@ export async function getSubjectsWithStats(): Promise<SubjectWithStats[]> {
 }
 
 export async function getSubjectById(subjectId: string): Promise<SubjectWithStats | null> {
-  const { user } = await requireUser();
+  await requireUser();
+  const ownerId = await getQuestionBankOwnerId();
   const row = await queryOne<
     SubjectWithStats & {
       question_count: string | number;
@@ -88,7 +90,7 @@ export async function getSubjectById(subjectId: string): Promise<SubjectWithStat
        ON q.subject_id = s.id AND q.user_id = s.user_id
      WHERE s.id = $1 AND s.user_id = $2
      GROUP BY s.id`,
-    [subjectId, user.id]
+    [subjectId, ownerId]
   );
 
   if (!row) return null;
@@ -104,14 +106,15 @@ export async function getSubjectById(subjectId: string): Promise<SubjectWithStat
 }
 
 export async function getTopicsBySubject(): Promise<Record<string, string[]>> {
-  const { user } = await requireUser();
+  await requireUser();
+  const ownerId = await getQuestionBankOwnerId();
   const rows = await query<{ subject_id: string; topic: string }>(
     `SELECT subject_id, topic
      FROM public.questions
      WHERE user_id = $1 AND topic IS NOT NULL AND btrim(topic) <> ''
      GROUP BY subject_id, topic
      ORDER BY subject_id, lower(topic), topic`,
-    [user.id]
+    [ownerId]
   );
 
   const topicsBySubject: Record<string, string[]> = {};
@@ -121,25 +124,47 @@ export async function getTopicsBySubject(): Promise<Record<string, string[]>> {
   return topicsBySubject;
 }
 
+export async function getTopicQuestionCountsBySubject(): Promise<
+  Record<string, Record<string, number>>
+> {
+  await requireUser();
+  const ownerId = await getQuestionBankOwnerId();
+  const rows = await query<{ subject_id: string; topic: string; question_count: number }>(
+    `SELECT subject_id, topic, COUNT(*)::int AS question_count
+     FROM public.questions
+     WHERE user_id = $1 AND topic IS NOT NULL AND btrim(topic) <> ''
+     GROUP BY subject_id, topic`,
+    [ownerId]
+  );
+
+  const countsBySubject: Record<string, Record<string, number>> = {};
+  for (const row of rows) {
+    (countsBySubject[row.subject_id] ??= {})[row.topic] = Number(row.question_count);
+  }
+  return countsBySubject;
+}
+
 export async function getTopicQuestionCount(subjectId: string, topic: string): Promise<number> {
-  const { user } = await requireUser();
+  await requireUser();
+  const ownerId = await getQuestionBankOwnerId();
   const row = await queryOne<{ question_count: number }>(
     `SELECT COUNT(*)::int AS question_count
      FROM public.questions
      WHERE user_id = $1 AND subject_id = $2 AND topic = $3`,
-    [user.id, subjectId, topic]
+    [ownerId, subjectId, topic]
   );
   return Number(row?.question_count ?? 0);
 }
 
 export async function getTopicQuestions(subjectId: string, topic: string): Promise<Question[]> {
-  const { user } = await requireUser();
+  await requireUser();
+  const ownerId = await getQuestionBankOwnerId();
   return query<Question>(
     `SELECT *
      FROM public.questions
      WHERE user_id = $1 AND subject_id = $2 AND topic = $3
      ORDER BY created_at ASC, id ASC`,
-    [user.id, subjectId, topic]
+    [ownerId, subjectId, topic]
   );
 }
 
@@ -207,13 +232,14 @@ export async function getQuestionsPaginated(filters: QuestionQueryFilters): Prom
   pageSize: number;
   totalPages: number;
 }> {
-  const { user } = await requireUser();
+  await requireUser();
+  const ownerId = await getQuestionBankOwnerId();
   const page = Math.max(1, filters.page ?? 1);
   const pageSize = Math.min(50, Math.max(5, filters.pageSize ?? 15));
   const offset = (page - 1) * pageSize;
 
   const conditions: string[] = ["q.user_id = $1"];
-  const params: unknown[] = [user.id];
+  const params: unknown[] = [ownerId];
 
   if (filters.subjectId && filters.subjectId !== "all") {
     params.push(filters.subjectId);
@@ -325,7 +351,8 @@ export async function getQuestionsPaginated(filters: QuestionQueryFilters): Prom
 }
 
 export async function getQuestionById(questionId: string): Promise<Question | null> {
-  const { user } = await requireUser();
+  await requireUser();
+  const ownerId = await getQuestionBankOwnerId();
   const r = await queryOne<
     Question & {
       subject_ref_id: string | null;
@@ -342,7 +369,7 @@ export async function getQuestionById(questionId: string): Promise<Question | nu
      LEFT JOIN public.subjects s ON s.id = q.subject_id
      WHERE q.id = $1 AND q.user_id = $2
      LIMIT 1`,
-    [questionId, user.id]
+    [questionId, ownerId]
   );
 
   if (!r) return null;

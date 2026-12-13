@@ -45,20 +45,69 @@ export function selectExamQuestions(
     filtered = filtered.filter((q) => q.question_type === options.questionTypeFilter);
   }
 
-  const ordered =
-    options.selectionMode === "random"
-      ? shuffleArray(filtered)
-      : [...filtered].sort(
-          (a, b) =>
-            new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
-            a.id.localeCompare(b.id)
-        );
-
-  if (options.includeAll) {
-    return ordered;
+  if (options.includeAll || options.count >= filtered.length) {
+    return orderExamQuestions(filtered, options.selectionMode);
   }
 
-  return ordered.slice(0, Math.max(1, options.count));
+  const groups = new Map<string | null, Question[]>();
+  for (const question of filtered) {
+    const group = groups.get(question.topic) ?? [];
+    group.push(question);
+    groups.set(question.topic, group);
+  }
+
+  const topicGroups = [...groups.entries()].map(([topic, questions]) => ({
+    topic,
+    questions,
+    minimum: topic === null ? 0 : 1,
+  }));
+  const minimumTotal = topicGroups.reduce((total, group) => total + group.minimum, 0);
+  const requestedCount = Math.max(0, Math.floor(options.count));
+  if (requestedCount < minimumTotal) return [];
+
+  const quotas = topicGroups.map((group) => group.minimum);
+  let remaining = Math.min(requestedCount, filtered.length) - minimumTotal;
+  while (remaining > 0) {
+    const activeGroups = shuffleArray(
+      topicGroups
+        .map((group, index) => index)
+        .filter((index) => quotas[index] < topicGroups[index].questions.length)
+    );
+    if (activeGroups.length === 0) break;
+
+    const evenShare = Math.floor(remaining / activeGroups.length);
+    const extraQuestions = remaining % activeGroups.length;
+    let allocated = 0;
+
+    activeGroups.forEach((index, position) => {
+      const capacity = topicGroups[index].questions.length - quotas[index];
+      const share = evenShare + (position < extraQuestions ? 1 : 0);
+      const allocation = Math.min(capacity, share);
+      quotas[index] += allocation;
+      allocated += allocation;
+    });
+
+    if (allocated === 0) break;
+    remaining -= allocated;
+  }
+
+  const selected = topicGroups.flatMap((group, index) =>
+    shuffleArray(group.questions).slice(0, quotas[index])
+  );
+  return orderExamQuestions(selected, options.selectionMode);
+}
+
+function orderExamQuestions(
+  questions: Question[],
+  selectionMode: ExamSelectionMode
+): Question[] {
+  return selectionMode === "random"
+    ? shuffleArray(questions)
+    : [...questions].sort(
+        (a, b) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
+          a.id.localeCompare(b.id)
+      );
 }
 
 export interface RemainingExamQuestion {

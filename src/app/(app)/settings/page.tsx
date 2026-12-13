@@ -32,7 +32,7 @@ async function SettingsContent() {
         </p>
       </div>
 
-      <SettingsForm profile={resolvedProfile} />
+      <SettingsForm profile={resolvedProfile} canManage={user.role === "admin"} />
     </div>
   );
 }

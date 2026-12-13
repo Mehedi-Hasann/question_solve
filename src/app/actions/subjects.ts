@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { queryOne, withTransaction } from "@/lib/db";
 import { subjectSchema } from "@/lib/validations";
 import { slugify } from "@/lib/utils";
@@ -18,7 +18,7 @@ export async function createSubjectAction(input: {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid subject input." };
   }
 
-  const { user } = await requireUser();
+  const { user } = await requireAdmin();
 
   try {
     const maxRow = await queryOne<{ max_order: number | null }>(
@@ -73,7 +73,7 @@ export async function updateSubjectAction(
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid subject input." };
   }
 
-  const { user } = await requireUser();
+  const { user } = await requireAdmin();
 
   try {
     const updated = await queryOne<Subject>(
@@ -114,7 +114,7 @@ export async function deleteSubjectAction(
   subjectId: string,
   options?: { moveToSubjectId?: string | null }
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { user } = await requireUser();
+  const { user } = await requireAdmin();
 
   try {
     await withTransaction(async (client) => {

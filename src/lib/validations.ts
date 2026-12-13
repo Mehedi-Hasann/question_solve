@@ -58,7 +58,7 @@ export const startExamSchema = z.object({
   topic: z.string().trim().max(150).optional().nullable(),
   topics: z.array(z.string().trim().min(1).max(150)).min(1).optional(),
   title: z.string().trim().max(200).optional(),
-  question_count: z.coerce.number().int().min(1).max(500).default(20),
+  question_count: z.coerce.number().int().min(1).max(10000).default(20),
   include_all: z.boolean().default(false),
   duration_minutes: z.coerce.number().int().min(1).max(300).default(20),
   difficulty_filter: z.enum(["all", "easy", "medium", "hard"]).default("all"),
@@ -70,6 +70,16 @@ export const updateProfileSchema = z.object({
   full_name: z.string().trim().min(1, "Name is required").max(120),
   preferred_language: z.enum(["en", "bn"]).default("en"),
   default_exam_duration: z.coerce.number().int().min(1).max(300).default(20),
+});
+
+export const authCredentialsSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3, "Username must be at least 3 characters.")
+    .max(32, "Username must be 32 characters or less.")
+    .regex(/^[a-zA-Z0-9._-]+$/, "Use only letters, numbers, dot, underscore, or hyphen."),
+  password: z.string().min(6, "Password must be at least 6 characters.").max(128),
 });
 
 export type SubjectInput = z.infer<typeof subjectSchema>;

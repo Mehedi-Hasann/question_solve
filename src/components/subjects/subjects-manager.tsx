@@ -16,6 +16,7 @@ interface SubjectsManagerProps {
   heading?: string;
   subheading?: string;
   showSearch?: boolean;
+  canManage: boolean;
 }
 
 export function SubjectsManager({
@@ -23,6 +24,7 @@ export function SubjectsManager({
   heading = "Subjects",
   subheading = "Click any subject to browse, search, edit, or test its question collection.",
   showSearch = true,
+  canManage,
 }: SubjectsManagerProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -62,15 +64,17 @@ export function SubjectsManager({
               />
             </div>
           ) : null}
-          <Button
-            onClick={() => {
-              setEditingSubject(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Add Subject
-          </Button>
+          {canManage ? (
+            <Button
+              onClick={() => {
+                setEditingSubject(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Add Subject
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -84,7 +88,7 @@ export function SubjectsManager({
               : "Create your first subject to start storing questions."
           }
           action={
-            !query ? (
+            canManage && !query ? (
               <Button
                 onClick={() => {
                   setEditingSubject(null);
@@ -103,33 +107,41 @@ export function SubjectsManager({
             <SubjectCard
               key={subject.id}
               subject={subject}
-              onEdit={(sub) => {
-                setEditingSubject(sub);
-                setFormOpen(true);
-              }}
-              onDelete={(sub) => setDeletingSubject(sub)}
+              onEdit={
+                canManage
+                  ? (sub) => {
+                      setEditingSubject(sub);
+                      setFormOpen(true);
+                    }
+                  : undefined
+              }
+              onDelete={canManage ? (sub) => setDeletingSubject(sub) : undefined}
             />
           ))}
         </div>
       )}
 
-      <SubjectFormModal
-        open={formOpen}
-        onClose={() => {
-          setFormOpen(false);
-          setEditingSubject(null);
-        }}
-        editingSubject={editingSubject}
-        onSaved={refresh}
-      />
+      {canManage ? (
+        <SubjectFormModal
+          open={formOpen}
+          onClose={() => {
+            setFormOpen(false);
+            setEditingSubject(null);
+          }}
+          editingSubject={editingSubject}
+          onSaved={refresh}
+        />
+      ) : null}
 
-      <DeleteSubjectModal
-        open={Boolean(deletingSubject)}
-        onClose={() => setDeletingSubject(null)}
-        subject={deletingSubject}
-        otherSubjects={subjects}
-        onDeleted={refresh}
-      />
+      {canManage ? (
+        <DeleteSubjectModal
+          open={Boolean(deletingSubject)}
+          onClose={() => setDeletingSubject(null)}
+          subject={deletingSubject}
+          otherSubjects={subjects}
+          onDeleted={refresh}
+        />
+      ) : null}
     </section>
   );
 }

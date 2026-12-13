@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getQuestionById, getSubjectsWithStats, getTopicsBySubject } from "@/lib/data";
+import { requireAdmin } from "@/lib/auth";
 import { QuestionForm } from "@/components/questions/question-form";
 import { PageLoadingSkeleton } from "@/components/ui/page-skeleton";
 
@@ -15,6 +16,7 @@ async function EditQuestionContent({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireAdmin();
   const { id } = await params;
   const [question, subjects, topicsBySubject] = await Promise.all([
     getQuestionById(id),

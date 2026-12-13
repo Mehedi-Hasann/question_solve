@@ -1,5 +1,6 @@
 import React, { Suspense } from "react";
 import { getSubjectsWithStats } from "@/lib/data";
+import { requireUser } from "@/lib/auth";
 import { SubjectsManager } from "@/components/subjects/subjects-manager";
 import { PageLoadingSkeleton } from "@/components/ui/page-skeleton";
 
@@ -8,7 +9,7 @@ export const metadata = {
 };
 
 async function SubjectsContent() {
-  const subjects = await getSubjectsWithStats();
+  const [subjects, { user }] = await Promise.all([getSubjectsWithStats(), requireUser()]);
 
   return (
     <div className="space-y-6">
@@ -24,6 +25,7 @@ async function SubjectsContent() {
 
       <SubjectsManager
         subjects={subjects}
+        canManage={user.role === "admin"}
         heading="Your Subjects"
         subheading="Manage subject names, colors, icons, or open a subject's question collection."
       />

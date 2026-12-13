@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireUser } from "@/lib/auth";
+import { getQuestionBankOwnerId, requireAdmin, requireUser } from "@/lib/auth";
 import { queryOne, withTransaction } from "@/lib/db";
 import { questionSchema, type QuestionInput } from "@/lib/validations";
 import { summarizeRemainingExamQuestions } from "@/lib/exam-engine";
@@ -20,19 +20,20 @@ export async function checkDuplicateQuestionAction(
     return { isDuplicate: false, matchCount: 0 };
   }
 
-  const { user } = await requireUser();
+  await requireUser();
+  const ownerId = await getQuestionBankOwnerId();
   const row = excludeQuestionId
     ? await queryOne<{ cnt: number }>(
         `SELECT COUNT(*)::int AS cnt
          FROM public.questions
          WHERE user_id = $1 AND subject_id = $2 AND normalized_question = $3 AND id <> $4`,
-        [user.id, subjectId, normalized, excludeQuestionId]
+        [ownerId, subjectId, normalized, excludeQuestionId]
       )
     : await queryOne<{ cnt: number }>(
         `SELECT COUNT(*)::int AS cnt
          FROM public.questions
          WHERE user_id = $1 AND subject_id = $2 AND normalized_question = $3`,
-        [user.id, subjectId, normalized]
+        [ownerId, subjectId, normalized]
       );
 
   const matchCount = Number(row?.cnt ?? 0);
@@ -47,7 +48,7 @@ export async function createQuestionAction(
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid question input." };
   }
 
-  const { user } = await requireUser();
+  const { user } = await requireAdmin();
   const d = parsed.data;
 
   try {
@@ -98,7 +99,7 @@ export async function updateQuestionAction(
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid question input." };
   }
 
-  const { user } = await requireUser();
+  const { user } = await requireAdmin();
   const d = parsed.data;
 
   try {
@@ -151,7 +152,7 @@ export async function updateQuestionAction(
 export async function deleteQuestionAction(
   questionId: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { user } = await requireUser();
+  const { user } = await requireAdmin();
 
   try {
     const deleted = await queryOne<{ subject_id: string }>(
@@ -186,7 +187,7 @@ export async function deleteTopicAction(
     return { ok: false, error: "Invalid subject or topic." };
   }
 
-  const { user } = await requireUser();
+  const { user } = await requireAdmin();
 
   try {
     const deletion = await withTransaction(async (client) => {
@@ -208,22 +209,18 @@ export async function deleteTopicAction(
 
       const deletedExamQuestions = await client.query<{ exam_id: string }>(
         `DELETE FROM public.exam_questions eq
-         WHERE eq.user_id = $1
-           AND (
-             eq.question_id = ANY($2::uuid[])
-             OR (
-               eq.topic = $3
-               AND EXISTS (
-                 SELECT 1
-                 FROM public.exams e
-                 WHERE e.id = eq.exam_id
-                   AND e.user_id = $1
-                   AND e.subject_id = $4
-               )
+         WHERE eq.question_id = ANY($1::uuid[])
+            OR (
+              eq.topic = $2
+              AND EXISTS (
+                SELECT 1
+                FROM public.exams e
+                WHERE e.id = eq.exam_id
+                  AND e.subject_id = $3
+              )
              )
-           )
          RETURNING exam_id`,
-        [user.id, questionIds, parsedTopic.data, parsedSubjectId.data]
+        [questionIds, parsedTopic.data, parsedSubjectId.data]
       );
 
       await client.query(
@@ -260,10 +257,15 @@ export async function deleteTopicAction(
              ON ea.exam_id = eq.exam_id
             AND ea.exam_question_id = eq.id
             AND ea.user_id = eq.user_id
-           WHERE eq.exam_id = $1 AND eq.user_id = $2`,
-          [examId, user.id]
+           WHERE eq.exam_id = $1`,
+          [examId]
         );
         const summary = summarizeRemainingExamQuestions(remaining.rows);
+
+        if (summary.total_questions === 0) {
+          await client.query(`DELETE FROM public.exams WHERE id = $1`, [examId]);
+          continue;
+        }
 
         await client.query(
           `UPDATE public.exams
@@ -276,7 +278,7 @@ export async function deleteTopicAction(
                total_marks = $7,
                obtained_marks = $8,
                percentage = $9
-           WHERE id = $10 AND user_id = $11`,
+           WHERE id = $10`,
           [
             summary.total_questions,
             summary.mcq_count,
@@ -288,7 +290,6 @@ export async function deleteTopicAction(
             summary.obtained_marks,
             summary.percentage,
             examId,
-            user.id,
           ]
         );
       }
@@ -329,7 +330,7 @@ export async function bulkCreateQuestionsAction(
     return { ok: false, error: "Please add at least one valid question." };
   }
 
-  const { user } = await requireUser();
+  const { user } = await requireAdmin();
   const validated: QuestionInput[] = [];
 
   for (let i = 0; i < items.length; i++) {
@@ -400,7 +401,7 @@ export async function importQuestionsAction(payload: {
     return { ok: false, error: "No valid questions found in the imported file." };
   }
 
-  const { user } = await requireUser();
+  const { user } = await requireAdmin();
 
   try {
     const result = await withTransaction(async (client) => {

@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { getSubjectsWithStats, getTopicsBySubject } from "@/lib/data";
+import { requireAdmin } from "@/lib/auth";
 import { AddQuestionTabs } from "@/components/questions/add-question-tabs";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ async function NewQuestionContent({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requireAdmin();
   const sp = await searchParams;
   const defaultSubjectId = typeof sp.subjectId === "string" ? sp.subjectId : undefined;
   const [subjects, topicsBySubject] = await Promise.all([

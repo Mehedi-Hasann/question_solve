@@ -36,6 +36,7 @@ interface QuestionBankExplorerProps {
   page: number;
   totalPages: number;
   fixedSubjectId?: string;
+  canManage: boolean;
   topics?: string[];
   initialFilters: {
     subjectId: string;
@@ -54,6 +55,7 @@ export function QuestionBankExplorer({
   page,
   totalPages,
   fixedSubjectId,
+  canManage,
   topics = [],
   initialFilters,
 }: QuestionBankExplorerProps) {
@@ -131,12 +133,14 @@ export function QuestionBankExplorer({
               </Button>
             </form>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => setImportExportOpen(true)}>
-                <FileSpreadsheet className="h-4 w-4" />
-                Import / Export
-              </Button>
-            </div>
+            {canManage ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" onClick={() => setImportExportOpen(true)}>
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Import / Export
+                </Button>
+              </div>
+            ) : null}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -273,24 +277,26 @@ export function QuestionBankExplorer({
                       {q.topic ? <Badge variant="default">{q.topic}</Badge> : null}
                     </div>
 
-                    <div className="flex items-center gap-1">
-                      <Link href={`/questions/${q.id}/edit`}>
-                        <Button variant="ghost" size="sm" title="Edit question">
-                          <Edit2 className="h-4 w-4" />
-                          <span className="hidden sm:inline">Edit</span>
+                    {canManage ? (
+                      <div className="flex items-center gap-1">
+                        <Link href={`/questions/${q.id}/edit`}>
+                          <Button variant="ghost" size="sm" title="Edit question">
+                            <Edit2 className="h-4 w-4" />
+                            <span className="hidden sm:inline">Edit</span>
+                          </Button>
+                        </Link>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                          onClick={() => setDeletingQuestion(q)}
+                          title="Delete question"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          <span className="hidden sm:inline">Delete</span>
                         </Button>
-                      </Link>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/50"
-                        onClick={() => setDeletingQuestion(q)}
-                        title="Delete question"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                        <span className="hidden sm:inline">Delete</span>
-                      </Button>
-                    </div>
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="text-base font-medium text-slate-900 dark:text-slate-100">
@@ -419,12 +425,14 @@ export function QuestionBankExplorer({
         confirmLabel="Delete Question"
       />
 
-      <ImportExportModal
-        open={importExportOpen}
-        onClose={() => setImportExportOpen(false)}
-        subjects={subjects}
-        currentSubjectId={fixedSubjectId || initialFilters.subjectId}
-      />
+      {canManage ? (
+        <ImportExportModal
+          open={importExportOpen}
+          onClose={() => setImportExportOpen(false)}
+          subjects={subjects}
+          currentSubjectId={fixedSubjectId || initialFilters.subjectId}
+        />
+      ) : null}
     </div>
   );
 }

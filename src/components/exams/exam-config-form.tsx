@@ -9,19 +9,30 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
 import { useToast } from "@/components/toast-provider";
-import type { DifficultyLevel, SubjectWithStats } from "@/types/database";
+import type { SubjectWithStats } from "@/types/database";
 
 interface ExamConfigFormProps {
   subjects: SubjectWithStats[];
   topicsBySubject: Record<string, string[]>;
+  topicCountsBySubject: Record<string, Record<string, number>>;
   defaultSubjectId?: string;
   defaultTopic?: string;
   defaultDurationMinutes: number;
 }
 
+function countSelectedTopicQuestions(
+  subjectId: string,
+  topics: string[],
+  topicCountsBySubject: Record<string, Record<string, number>>
+): number {
+  const topicCounts = topicCountsBySubject[subjectId] ?? {};
+  return topics.reduce((total, topic) => total + (topicCounts[topic] ?? 0), 0);
+}
+
 export function ExamConfigForm({
   subjects,
   topicsBySubject,
+  topicCountsBySubject,
   defaultSubjectId,
   defaultTopic,
   defaultDurationMinutes,
@@ -41,16 +52,15 @@ export function ExamConfigForm({
     defaultTopic && (topicsBySubject[initialSubject] ?? []).includes(defaultTopic)
       ? defaultTopic
       : "all";
+  const initialTopics = initialTopic === "all" ? [] : [initialTopic];
+  const initialQuestionCount =
+    initialTopic === "all"
+      ? subjects.find((subject) => subject.id === initialSubject)?.question_count ?? 0
+      : countSelectedTopicQuestions(initialSubject, initialTopics, topicCountsBySubject);
   const [includeAllTopics, setIncludeAllTopics] = useState(initialTopic === "all");
-  const [selectedTopics, setSelectedTopics] = useState<string[]>(
-    initialTopic === "all" ? [] : [initialTopic]
-  );
-  const [title, setTitle] = useState("");
-  const [questionCount, setQuestionCount] = useState(20);
-  const [includeAll, setIncludeAll] = useState(initialTopic !== "all");
+  const [selectedTopics, setSelectedTopics] = useState<string[]>(initialTopics);
+  const [questionCount, setQuestionCount] = useState(String(initialQuestionCount));
   const [durationMinutes, setDurationMinutes] = useState(defaultDurationMinutes || 20);
-  const [difficultyFilter, setDifficultyFilter] = useState<"all" | DifficultyLevel>("all");
-  const [questionTypeFilter, setQuestionTypeFilter] = useState<"all" | "mcq" | "written">("all");
   const [selectionMode, setSelectionMode] = useState<"random" | "sequential">("sequential");
   const [starting, setStarting] = useState(false);
 
@@ -61,13 +71,18 @@ export function ExamConfigForm({
 
   const availableEstimate = useMemo(() => {
     if (!selectedSubject) return 0;
-    if (questionTypeFilter === "mcq") return selectedSubject.mcq_count;
-    if (questionTypeFilter === "written") return selectedSubject.written_count;
-    if (difficultyFilter === "easy") return selectedSubject.easy_count;
-    if (difficultyFilter === "medium") return selectedSubject.medium_count;
-    if (difficultyFilter === "hard") return selectedSubject.hard_count;
-    return selectedSubject.question_count;
-  }, [selectedSubject, difficultyFilter, questionTypeFilter]);
+    return includeAllTopics
+      ? selectedSubject.question_count
+      : countSelectedTopicQuestions(subjectId, selectedTopics, topicCountsBySubject);
+  }, [selectedSubject, includeAllTopics, subjectId, selectedTopics, topicCountsBySubject]);
+
+  const minimumQuestionCount = includeAllTopics
+    ? Math.min(
+        availableEstimate,
+        Math.max(1, (topicsBySubject[subjectId] ?? []).length)
+      )
+    : selectedTopics.length;
+  const requestedQuestionCount = Number(questionCount);
 
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,18 +94,29 @@ export function ExamConfigForm({
       toast({ title: "Please select at least one topic", type: "error" });
       return;
     }
+    if (
+      !Number.isInteger(requestedQuestionCount) ||
+      requestedQuestionCount < minimumQuestionCount ||
+      requestedQuestionCount > availableEstimate
+    ) {
+      toast({
+        title: "Check the question count",
+        description: `Choose between ${minimumQuestionCount} and ${availableEstimate} questions to include every selected topic.`,
+        type: "error",
+      });
+      return;
+    }
 
     setStarting(true);
     try {
       const res = await createExamAction({
         subject_id: subjectId,
         topics: includeAllTopics ? undefined : selectedTopics,
-        title: title.trim() || undefined,
-        question_count: questionCount,
-        include_all: includeAllTopics ? includeAll : true,
+        question_count: requestedQuestionCount,
+        include_all: requestedQuestionCount >= availableEstimate,
         duration_minutes: durationMinutes,
-        difficulty_filter: difficultyFilter,
-        question_type_filter: questionTypeFilter,
+        difficulty_filter: "all",
+        question_type_filter: "all",
         selection_mode: selectionMode,
       });
 
@@ -114,7 +140,7 @@ export function ExamConfigForm({
           Configure Examination
         </CardTitle>
         <CardDescription>
-          Questions are pulled directly from your permanent database for the selected subject.
+          Choose topics and a question count. Smaller exams take an equal number of random questions from each selected topic.
         </CardDescription>
       </CardHeader>
 
@@ -126,9 +152,12 @@ export function ExamConfigForm({
               id="exam-subject"
               value={subjectId}
               onChange={(e) => {
-                setSubjectId(e.target.value);
+                const nextSubjectId = e.target.value;
+                const nextSubject = subjects.find((subject) => subject.id === nextSubjectId);
+                setSubjectId(nextSubjectId);
                 setIncludeAllTopics(true);
                 setSelectedTopics([]);
+                setQuestionCount(String(nextSubject?.question_count ?? 0));
               }}
               required
             >
@@ -153,10 +182,7 @@ export function ExamConfigForm({
               </div>
             ) : selectedSubject ? (
               <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                Available: <strong>{selectedSubject.question_count}</strong> total (
-                {selectedSubject.mcq_count} MCQ, {selectedSubject.written_count} Written ·{" "}
-                {selectedSubject.easy_count} Easy, {selectedSubject.medium_count} Medium,{" "}
-                {selectedSubject.hard_count} Hard)
+                {selectedSubject.question_count} questions in this subject.
               </p>
             ) : null}
           </div>
@@ -168,13 +194,13 @@ export function ExamConfigForm({
                 type="checkbox"
                 checked={includeAllTopics}
                 onChange={(e) => {
-                  setIncludeAllTopics(e.target.checked);
-                  if (e.target.checked) {
+                  const includeAll = e.target.checked;
+                  setIncludeAllTopics(includeAll);
+                  if (includeAll) {
                     setSelectedTopics([]);
+                    setQuestionCount(String(selectedSubject?.question_count ?? 0));
                   } else {
-                    setIncludeAll(true);
-                    setDifficultyFilter("all");
-                    setQuestionTypeFilter("all");
+                    setQuestionCount("0");
                   }
                 }}
                 className="h-4 w-4 accent-blue-600"
@@ -187,7 +213,7 @@ export function ExamConfigForm({
                 {(topicsBySubject[subjectId] ?? []).length > 0 ? (
                   <>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Select one or more topics. Every question from those topics will be included.
+                      Select one or more topics. Each selected topic has equal priority.
                     </p>
                     <div className="grid gap-2 sm:grid-cols-2">
                       {(topicsBySubject[subjectId] ?? []).map((subjectTopic, index) => {
@@ -206,17 +232,25 @@ export function ExamConfigForm({
                               id={`exam-topic-${index}`}
                               type="checkbox"
                               checked={checked}
-                              onChange={() =>
-                                setSelectedTopics((current) =>
-                                  checked
-                                    ? current.filter((topic) => topic !== subjectTopic)
-                                    : [...current, subjectTopic]
-                                )
-                              }
+                              onChange={() => {
+                                const nextTopics = checked
+                                  ? selectedTopics.filter((topic) => topic !== subjectTopic)
+                                  : [...selectedTopics, subjectTopic];
+                                setSelectedTopics(nextTopics);
+                                setQuestionCount(
+                                  String(
+                                    countSelectedTopicQuestions(
+                                      subjectId,
+                                      nextTopics,
+                                      topicCountsBySubject
+                                    )
+                                  )
+                                );
+                              }}
                               className="h-4 w-4 shrink-0 accent-blue-600"
                             />
                             <span className="font-medium text-slate-800 dark:text-slate-200">
-                              {subjectTopic}
+                              {subjectTopic} ({topicCountsBySubject[subjectId]?.[subjectTopic] ?? 0})
                             </span>
                           </label>
                         );
@@ -228,8 +262,9 @@ export function ExamConfigForm({
                       </p>
                     ) : (
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {selectedTopics.length} topic(s) selected · all matching questions will be
-                        included.
+                        {selectedTopics.length} topic(s) selected ·{" "}
+                        {countSelectedTopicQuestions(subjectId, selectedTopics, topicCountsBySubject)}{" "}
+                        questions available.
                       </p>
                     )}
                   </>
@@ -242,46 +277,22 @@ export function ExamConfigForm({
             ) : null}
           </div>
 
-          <div>
-            <Label htmlFor="exam-title">Exam Title (Optional)</Label>
-            <Input
-              id="exam-title"
-              placeholder={
-                selectedSubject
-                  ? `${selectedSubject.name}${
-                      !includeAllTopics && selectedTopics.length > 0
-                        ? ` — ${selectedTopics.length} Topic${selectedTopics.length === 1 ? "" : "s"}`
-                        : ""
-                    } Examination`
-                  : "e.g., Weekly Mock Test #1"
-              }
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </div>
-
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="exam-count">Number of Questions</Label>
               <Input
                 id="exam-count"
                 type="number"
-                min={1}
-                max={500}
-                disabled={includeAll || !includeAllTopics}
+                min={minimumQuestionCount}
+                max={availableEstimate}
+                disabled={availableEstimate === 0}
                 value={questionCount}
-                onChange={(e) => setQuestionCount(Math.max(1, Number(e.target.value) || 1))}
+                onChange={(e) => setQuestionCount(e.target.value)}
               />
-              <label className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeAll || !includeAllTopics}
-                  disabled={!includeAllTopics}
-                  onChange={(e) => setIncludeAll(e.target.checked)}
-                  className="rounded border-slate-300"
-                />
-                Include all available matching questions
-              </label>
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                {availableEstimate} questions available. Every selected topic will be represented;
+                smaller counts are split as evenly as possible across topics.
+              </p>
             </div>
 
             <div>
@@ -297,37 +308,6 @@ export function ExamConfigForm({
               <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                 Exam auto-submits when countdown reaches 00:00.
               </p>
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="exam-diff">Difficulty Level</Label>
-              <Select
-                id="exam-diff"
-                value={difficultyFilter}
-                disabled={!includeAllTopics}
-                onChange={(e) => setDifficultyFilter(e.target.value as "all" | DifficultyLevel)}
-              >
-                <option value="all">All Difficulties</option>
-                <option value="easy">Easy (সহজ)</option>
-                <option value="medium">Medium (মধ্যম)</option>
-                <option value="hard">Hard (কঠিন)</option>
-              </Select>
-            </div>
-
-            <div>
-              <Label htmlFor="exam-qtype">Question Format</Label>
-              <Select
-                id="exam-qtype"
-                value={questionTypeFilter}
-                disabled={!includeAllTopics}
-                onChange={(e) => setQuestionTypeFilter(e.target.value as "all" | "mcq" | "written")}
-              >
-                <option value="all">All Types (MCQ + Written)</option>
-                <option value="mcq">MCQ Only (Auto-Graded)</option>
-                <option value="written">Written Only (Manual Review)</option>
-              </Select>
             </div>
           </div>
 
@@ -347,7 +327,7 @@ export function ExamConfigForm({
                 <div>
                   <p className="text-sm font-semibold">Random Questions</p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Shuffles questions uniquely each time
+                    Randomly selects questions from every selected topic.
                   </p>
                 </div>
               </button>
@@ -365,7 +345,7 @@ export function ExamConfigForm({
                 <div>
                   <p className="text-sm font-semibold">Sequential Order</p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Follows chronological stored order
+                    Randomly selects questions, then shows them in saved order.
                   </p>
                 </div>
               </button>

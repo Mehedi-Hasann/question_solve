@@ -2,7 +2,11 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { requireUser } from "@/lib/auth";
-import { getSubjectsWithStats, getTopicsBySubject } from "@/lib/data";
+import {
+  getSubjectsWithStats,
+  getTopicsBySubject,
+  getTopicQuestionCountsBySubject,
+} from "@/lib/data";
 import { ExamConfigForm } from "@/components/exams/exam-config-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -21,10 +25,11 @@ async function NewExamContent({
   const defaultSubjectId = typeof sp.subjectId === "string" ? sp.subjectId : undefined;
   const defaultTopic = typeof sp.topic === "string" ? sp.topic : undefined;
 
-  const [{ profile }, subjects, topicsBySubject] = await Promise.all([
+  const [{ profile }, subjects, topicsBySubject, topicCountsBySubject] = await Promise.all([
     requireUser(),
     getSubjectsWithStats(),
     getTopicsBySubject(),
+    getTopicQuestionCountsBySubject(),
   ]);
 
   return (
@@ -34,8 +39,8 @@ async function NewExamContent({
           Take Examination
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Select a subject, customize question count, duration, difficulty, and start a timed
-          online examination.
+          Select a subject and topics. Set the number of questions and duration, then start your
+          examination.
         </p>
       </div>
 
@@ -54,6 +59,7 @@ async function NewExamContent({
         <ExamConfigForm
           subjects={subjects}
           topicsBySubject={topicsBySubject}
+          topicCountsBySubject={topicCountsBySubject}
           defaultSubjectId={defaultSubjectId}
           defaultTopic={defaultTopic}
           defaultDurationMinutes={profile?.default_exam_duration ?? 20}

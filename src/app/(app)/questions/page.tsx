@@ -1,5 +1,6 @@
 import React, { Suspense } from "react";
 import { getQuestionsPaginated, getSubjectsWithStats } from "@/lib/data";
+import { requireUser } from "@/lib/auth";
 import { QuestionBankExplorer } from "@/components/questions/question-bank-explorer";
 import { PageLoadingSkeleton } from "@/components/ui/page-skeleton";
 import type { DifficultyLevel, QuestionType } from "@/types/database";
@@ -31,7 +32,7 @@ async function QuestionBankContent({
       : "newest";
   const page = typeof sp.page === "string" ? Math.max(1, Number(sp.page) || 1) : 1;
 
-  const [subjects, paginated] = await Promise.all([
+  const [subjects, paginated, { user }] = await Promise.all([
     getSubjectsWithStats(),
     getQuestionsPaginated({
       subjectId,
@@ -42,6 +43,7 @@ async function QuestionBankContent({
       page,
       pageSize: 15,
     }),
+    requireUser(),
   ]);
 
   return (
@@ -59,6 +61,7 @@ async function QuestionBankContent({
       <QuestionBankExplorer
         questions={paginated.questions}
         subjects={subjects}
+        canManage={user.role === "admin"}
         totalCount={paginated.totalCount}
         page={paginated.page}
         totalPages={paginated.totalPages}

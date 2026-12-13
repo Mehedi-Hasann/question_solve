@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { getQuestionBankOwnerId, requireUser } from "@/lib/auth";
 import { query, queryOne, withTransaction } from "@/lib/db";
 import { startExamSchema, type StartExamInput } from "@/lib/validations";
 import { evaluateExamSubmission, selectExamQuestions } from "@/lib/exam-engine";
@@ -16,12 +16,13 @@ export async function createExamAction(
   }
 
   const { user } = await requireUser();
+  const questionBankOwnerId = await getQuestionBankOwnerId();
   const cfg = parsed.data;
 
   try {
     const subject = await queryOne<{ id: string; name: string }>(
       `SELECT id, name FROM public.subjects WHERE id = $1 AND user_id = $2 LIMIT 1`,
-      [cfg.subject_id, user.id]
+      [cfg.subject_id, questionBankOwnerId]
     );
 
     if (!subject) {
@@ -30,23 +31,41 @@ export async function createExamAction(
 
     const poolData = await query<Question>(
       `SELECT * FROM public.questions WHERE user_id = $1 AND subject_id = $2 ORDER BY created_at ASC`,
-      [user.id, cfg.subject_id]
+      [questionBankOwnerId, cfg.subject_id]
     );
 
-    const hasSelectedTopics = Boolean(cfg.topics?.length);
+    const selectedTopicNames = cfg.topics ?? (cfg.topic ? [cfg.topic] : []);
+    const hasSelectedTopics = selectedTopicNames.length > 0;
+    const unavailableTopic = selectedTopicNames.find(
+      (topic) => !poolData.some((question) => question.topic === topic)
+    );
+    if (unavailableTopic) {
+      return { ok: false, error: `No questions are available for the topic "${unavailableTopic}".` };
+    }
+
+    const requiredTopicCount = hasSelectedTopics
+      ? selectedTopicNames.length
+      : new Set(poolData.map((question) => question.topic).filter(Boolean)).size;
+    if (!cfg.include_all && cfg.question_count < requiredTopicCount) {
+      return {
+        ok: false,
+        error: `Choose at least ${requiredTopicCount} questions to include every selected topic.`,
+      };
+    }
+
     const selected = selectExamQuestions(poolData, {
       topicFilters: cfg.topics ?? (cfg.topic ? [cfg.topic] : undefined),
-      difficultyFilter: hasSelectedTopics ? "all" : cfg.difficulty_filter,
-      questionTypeFilter: hasSelectedTopics ? "all" : cfg.question_type_filter,
+      difficultyFilter: cfg.difficulty_filter,
+      questionTypeFilter: cfg.question_type_filter,
       selectionMode: cfg.selection_mode,
       count: cfg.question_count,
-      includeAll: hasSelectedTopics || cfg.include_all,
+      includeAll: cfg.include_all,
     });
 
     if (selected.length === 0) {
       return {
         ok: false,
-        error: "No questions match the selected subject and difficulty filter.",
+        error: "No questions match the selected subject and topics.",
       };
     }
 

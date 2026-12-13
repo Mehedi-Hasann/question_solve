@@ -5,10 +5,14 @@ import { AppShell } from "@/components/app-shell";
 
 async function AuthenticatedLayoutInner({ children }: { children: React.ReactNode }) {
   await connection();
-  const { profile } = await requireUser();
+  const { user, profile } = await requireUser();
   const workspaceName = profile?.full_name || "Personal Workspace";
 
-  return <AppShell workspaceName={workspaceName}>{children}</AppShell>;
+  return (
+    <AppShell workspaceName={workspaceName} username={user.username} role={user.role}>
+      {children}
+    </AppShell>
+  );
 }
 
 function ShellSkeleton() {

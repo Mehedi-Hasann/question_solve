@@ -19,6 +19,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
+import { logoutAction } from "@/app/actions/auth";
+import type { UserRole } from "@/lib/auth";
 
 interface NavItem {
   label: string;
@@ -38,10 +40,12 @@ const NAV_ITEMS: NavItem[] = [
 
 interface AppShellProps {
   workspaceName: string;
+  username: string;
+  role: UserRole;
   children: React.ReactNode;
 }
 
-export function AppShell({ workspaceName, children }: AppShellProps) {
+export function AppShell({ workspaceName, username, role, children }: AppShellProps) {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -116,10 +120,15 @@ export function AppShell({ workspaceName, children }: AppShellProps) {
               {workspaceName}
             </p>
             <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-              Permanent Neon Storage
+              {role === "admin" ? "Administrator" : `@${username}`}
             </p>
           </div>
         </div>
+        <form action={logoutAction} className="mt-3">
+          <Button type="submit" variant="outline" size="sm" className="w-full">
+            Log out
+          </Button>
+        </form>
       </div>
     </div>
   );

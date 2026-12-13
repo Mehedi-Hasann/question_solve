@@ -9,6 +9,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import { getDashboardData } from "@/lib/data";
+import { requireUser } from "@/lib/auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +22,11 @@ export const metadata = {
 };
 
 async function DashboardContent() {
-  const { stats, subjects, recentExams } = await getDashboardData();
+  const [{ stats, subjects, recentExams }, { user }] = await Promise.all([
+    getDashboardData(),
+    requireUser(),
+  ]);
+  const canManage = user.role === "admin";
   const maxSubjectCount = Math.max(1, ...subjects.map((s) => s.question_count));
 
   const kpis = [
@@ -217,6 +222,7 @@ async function DashboardContent() {
 
       <SubjectsManager
         subjects={subjects}
+        canManage={canManage}
         heading="All Subjects"
         subheading="Click any subject card to view its questions, add new items, or start an examination."
       />

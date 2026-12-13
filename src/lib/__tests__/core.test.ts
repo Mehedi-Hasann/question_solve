@@ -10,7 +10,13 @@ import {
   serializeQuestionsToCsv,
 } from "@/lib/import-export";
 import { parseMathSegments } from "@/lib/math-parser";
-import { questionSchema, startExamSchema, subjectSchema } from "@/lib/validations";
+import {
+  authCredentialsSchema,
+  questionSchema,
+  startExamSchema,
+  subjectSchema,
+} from "@/lib/validations";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import type { Question } from "@/types/database";
 
 describe("parseMathSegments", () => {
@@ -33,6 +39,13 @@ describe("parseMathSegments", () => {
 });
 
 describe("validations", () => {
+  it("validates usernames and password length for account creation", () => {
+    expect(authCredentialsSchema.safeParse({ username: "student_1", password: "pass123" }).success)
+      .toBe(true);
+    expect(authCredentialsSchema.safeParse({ username: "bad name", password: "pass123" }).success)
+      .toBe(false);
+  });
+
   it("validates MCQ question with all 4 options and valid answer", () => {
     const res = questionSchema.safeParse({
       subject_id: "11111111-1111-4111-8111-111111111111",
@@ -86,6 +99,14 @@ describe("validations", () => {
       topics: ["বাংলা সাহিত্য", "বাংলা ব্যাকরণ"],
     });
     expect(res.success).toBe(true);
+  });
+});
+
+describe("password hashing", () => {
+  it("verifies the correct password and rejects a different one", async () => {
+    const storedHash = await hashPassword("test-password");
+    await expect(verifyPassword("test-password", storedHash)).resolves.toBe(true);
+    await expect(verifyPassword("different-password", storedHash)).resolves.toBe(false);
   });
 });
 
@@ -204,6 +225,81 @@ describe("exam-engine", () => {
     });
 
     expect(selected.map((q) => q.id)).toEqual(["q1", "q2", "q3"]);
+  });
+
+  it("randomly samples equal counts while keeping every selected topic represented", () => {
+    const topicPool = [
+      ...Array.from({ length: 8 }, (_, index) => ({
+        ...samplePool[0],
+        id: `topic-a-${index}`,
+        topic: "Topic A",
+        created_at: `2026-01-${String(index + 1).padStart(2, "0")}T00:00:00Z`,
+      })),
+      ...Array.from({ length: 4 }, (_, index) => ({
+        ...samplePool[1],
+        id: `topic-b-${index}`,
+        topic: "Topic B",
+        created_at: `2026-02-${String(index + 1).padStart(2, "0")}T00:00:00Z`,
+      })),
+    ];
+
+    const selected = selectExamQuestions(topicPool, {
+      topicFilters: ["Topic A", "Topic B"],
+      difficultyFilter: "all",
+      selectionMode: "sequential",
+      count: 6,
+      includeAll: false,
+    });
+
+    expect(selected).toHaveLength(6);
+    expect(selected.filter((question) => question.topic === "Topic A")).toHaveLength(3);
+    expect(selected.filter((question) => question.topic === "Topic B")).toHaveLength(3);
+    expect(new Set(selected.map((question) => question.id)).size).toBe(6);
+  });
+
+  it("redistributes a topic's unused share when it has too few questions", () => {
+    const topicPool = [
+      ...Array.from({ length: 2 }, (_, index) => ({
+        ...samplePool[0],
+        id: `small-topic-${index}`,
+        topic: "Small Topic",
+      })),
+      ...Array.from({ length: 8 }, (_, index) => ({
+        ...samplePool[1],
+        id: `large-topic-${index}`,
+        topic: "Large Topic",
+      })),
+    ];
+
+    const selected = selectExamQuestions(topicPool, {
+      topicFilters: ["Small Topic", "Large Topic"],
+      difficultyFilter: "all",
+      selectionMode: "random",
+      count: 6,
+      includeAll: false,
+    });
+
+    expect(selected).toHaveLength(6);
+    expect(selected.filter((question) => question.topic === "Small Topic")).toHaveLength(2);
+    expect(selected.filter((question) => question.topic === "Large Topic")).toHaveLength(4);
+  });
+
+  it("does not create a partial exam when the count cannot cover every topic", () => {
+    const selected = selectExamQuestions(
+      samplePool.map((question, index) => ({
+        ...question,
+        topic: index === 0 ? "Topic A" : "Topic B",
+      })),
+      {
+        topicFilters: ["Topic A", "Topic B"],
+        difficultyFilter: "all",
+        selectionMode: "random",
+        count: 1,
+        includeAll: false,
+      }
+    );
+
+    expect(selected).toEqual([]);
   });
 
   it("recalculates exam results after topic questions are removed", () => {

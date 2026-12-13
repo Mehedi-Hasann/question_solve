@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireAdmin, requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { updateProfileSchema, type UpdateProfileInput } from "@/lib/validations";
 import { DEFAULT_SUBJECTS } from "@/lib/constants";
@@ -39,7 +39,7 @@ export async function updateProfileAction(
 export async function restoreDefaultSubjectsAction(): Promise<
   { ok: true; addedCount: number } | { ok: false; error: string }
 > {
-  const { user } = await requireUser();
+  const { user } = await requireAdmin();
 
   try {
     const existing = await query<{ name: string }>(

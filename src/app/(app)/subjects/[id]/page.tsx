@@ -35,7 +35,7 @@ async function SubjectDetailContent({
   const { id } = await params;
   const sp = await searchParams;
 
-  const [{ profile }, subject, topicsBySubject] = await Promise.all([
+  const [{ user, profile }, subject, topicsBySubject] = await Promise.all([
     requireUser(),
     getSubjectById(id),
     getTopicsBySubject(),
@@ -46,6 +46,7 @@ async function SubjectDetailContent({
   }
 
   const topics = topicsBySubject[subject.id] ?? [];
+  const canManage = user.role === "admin";
   const selectedTopic = typeof sp.topic === "string" ? sp.topic : undefined;
   if (selectedTopic) {
     if (!topics.includes(selectedTopic)) {
@@ -118,12 +119,14 @@ async function SubjectDetailContent({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Link href={`/questions/new?subjectId=${subject.id}`}>
-              <Button variant="outline">
-                <PlusCircle className="h-4 w-4" />
-                Add Question
-              </Button>
-            </Link>
+            {canManage ? (
+              <Link href={`/questions/new?subjectId=${subject.id}`}>
+                <Button variant="outline">
+                  <PlusCircle className="h-4 w-4" />
+                  Add Question
+                </Button>
+              </Link>
+            ) : null}
             {subject.question_count > 0 ? (
               <Link href={`/exams/new?subjectId=${subject.id}`}>
                 <Button>
@@ -159,20 +162,26 @@ async function SubjectDetailContent({
                   subjectId={subject.id}
                   topic={subjectTopic}
                 />
-                <TopicDeleteButton subjectId={subject.id} topic={subjectTopic} />
+                {canManage ? (
+                  <TopicDeleteButton subjectId={subject.id} topic={subjectTopic} />
+                ) : null}
               </div>
             ))}
           </div>
         ) : (
           <div className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
             No topics yet. Add a question and assign it to a topic to create one here.
-            <Link
-              href={`/questions/new?subjectId=${subject.id}`}
-              className="ml-1 font-semibold text-blue-600 hover:underline dark:text-blue-400"
-            >
-              Add a question
-            </Link>
-            .
+            {canManage ? (
+              <>
+                <Link
+                  href={`/questions/new?subjectId=${subject.id}`}
+                  className="ml-1 font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  Add a question
+                </Link>
+                .
+              </>
+            ) : null}
           </div>
         )}
       </section>
