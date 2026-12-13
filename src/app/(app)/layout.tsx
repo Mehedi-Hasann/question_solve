@@ -1,8 +1,10 @@
 import React, { Suspense } from "react";
+import { connection } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { AppShell } from "@/components/app-shell";
 
 async function AuthenticatedLayoutInner({ children }: { children: React.ReactNode }) {
+  await connection();
   const { profile } = await requireUser();
   const workspaceName = profile?.full_name || "Personal Workspace";
 
