@@ -3,8 +3,8 @@ import type { DifficultyLevel, Question, QuestionType, Subject } from "@/types/d
 
 export interface ExportableQuestionRow {
   subject_name: string;
+  question_bank: string;
   question_text: string;
-  question_type: QuestionType;
   option_a: string;
   option_b: string;
   option_c: string;
@@ -35,8 +35,8 @@ export function mapQuestionsForExport(
 ): ExportableQuestionRow[] {
   return questions.map((q) => ({
     subject_name: q.subject?.name ?? subjectMap.get(q.subject_id)?.name ?? "Unknown Subject",
+    question_bank: q.question_bank ?? "",
     question_text: q.question_text,
-    question_type: q.question_type,
     option_a: q.option_a ?? "",
     option_b: q.option_b ?? "",
     option_c: q.option_c ?? "",
@@ -49,27 +49,54 @@ export function mapQuestionsForExport(
 }
 
 export function serializeQuestionsToCsv(rows: ExportableQuestionRow[]): string {
-  const csv = Papa.unparse(rows, {
-    columns: [
-      "subject_name",
-      "question_text",
-      "question_type",
-      "option_a",
-      "option_b",
-      "option_c",
-      "option_d",
-      "correct_answer",
-      "explanation",
-      "difficulty",
-      "topic",
-    ],
-  });
+  const csv = Papa.unparse(
+    rows.map(
+      ({
+        question_bank,
+        question_text,
+        option_a,
+        option_b,
+        option_c,
+        option_d,
+        correct_answer,
+        explanation,
+        difficulty,
+        topic,
+      }) => ({
+        question_bank,
+        question_text,
+        option_a,
+        option_b,
+        option_c,
+        option_d,
+        correct_answer,
+        explanation,
+        level: difficulty,
+        topic,
+      })
+    ),
+    {
+      columns: [
+        "question_bank",
+        "question_text",
+        "option_a",
+        "option_b",
+        "option_c",
+        "option_d",
+        "correct_answer",
+        "explanation",
+        "level",
+        "topic",
+      ],
+    }
+  );
   // Prepend UTF-8 BOM so Excel renders Bengali Unicode characters cleanly
   return `\uFEFF${csv}`;
 }
 
 export interface ParsedImportQuestion {
   subject_name?: string;
+  question_bank: string | null;
   question_text: string;
   question_type: QuestionType;
   option_a: string | null;
@@ -88,11 +115,6 @@ export interface ImportParseResult {
   subjects?: BackupPayload["subjects"];
 }
 
-function normalizeType(raw: unknown): QuestionType {
-  const s = String(raw ?? "mcq").trim().toLowerCase();
-  return s === "written" ? "written" : "mcq";
-}
-
 function normalizeDifficulty(raw: unknown): DifficultyLevel {
   const s = String(raw ?? "medium").trim().toLowerCase();
   if (s === "easy" || s === "medium" || s === "hard") return s;
@@ -108,28 +130,24 @@ function validateRow(raw: Record<string, unknown>, rowIndex: number): {
     return { error: `Row ${rowIndex}: Missing question_text` };
   }
 
-  const questionType = normalizeType(raw.question_type ?? raw.type);
-  const difficulty = normalizeDifficulty(raw.difficulty);
+  const difficulty = normalizeDifficulty(raw.level ?? raw.difficulty);
   const optionA = raw.option_a != null ? String(raw.option_a).trim() : "";
   const optionB = raw.option_b != null ? String(raw.option_b).trim() : "";
   const optionC = raw.option_c != null ? String(raw.option_c).trim() : "";
   const optionD = raw.option_d != null ? String(raw.option_d).trim() : "";
   let correctAnswer = String(raw.correct_answer ?? raw.answer ?? "").trim();
 
-  if (questionType === "mcq") {
-    if (!optionA || !optionB || !optionC || !optionD) {
-      return { error: `Row ${rowIndex}: MCQ requires option_a, option_b, option_c, and option_d` };
-    }
-    correctAnswer = correctAnswer.toUpperCase();
-    if (!["A", "B", "C", "D"].includes(correctAnswer)) {
-      return {
-        error: `Row ${rowIndex}: MCQ correct_answer must be A, B, C, or D (got "${correctAnswer}")`,
-      };
-    }
-  } else if (!correctAnswer) {
-    return { error: `Row ${rowIndex}: Written question requires correct_answer (model answer)` };
+  if (!optionA || !optionB || !optionC || !optionD) {
+    return { error: `Row ${rowIndex}: Requires option_a, option_b, option_c, and option_d` };
+  }
+  correctAnswer = correctAnswer.toUpperCase();
+  if (!["A", "B", "C", "D"].includes(correctAnswer)) {
+    return {
+      error: `Row ${rowIndex}: correct_answer must be A, B, C, or D (got "${correctAnswer}")`,
+    };
   }
 
+  const questionBank = raw.question_bank ?? raw.bank_name;
   const subjectName = raw.subject_name ?? raw.subject;
   const explanation = raw.explanation != null ? String(raw.explanation).trim() : "";
   const topic = raw.topic != null ? String(raw.topic).trim() : "";
@@ -137,12 +155,13 @@ function validateRow(raw: Record<string, unknown>, rowIndex: number): {
   return {
     item: {
       subject_name: subjectName ? String(subjectName).trim() : undefined,
+      question_bank: questionBank ? String(questionBank).trim() || null : null,
       question_text: questionText,
-      question_type: questionType,
-      option_a: questionType === "mcq" ? optionA : null,
-      option_b: questionType === "mcq" ? optionB : null,
-      option_c: questionType === "mcq" ? optionC : null,
-      option_d: questionType === "mcq" ? optionD : null,
+      question_type: "mcq",
+      option_a: optionA,
+      option_b: optionB,
+      option_c: optionC,
+      option_d: optionD,
       correct_answer: correctAnswer,
       explanation: explanation || null,
       difficulty,

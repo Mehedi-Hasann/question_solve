@@ -116,7 +116,6 @@ export function ExamConfigForm({
         include_all: requestedQuestionCount >= availableEstimate,
         duration_minutes: durationMinutes,
         difficulty_filter: "all",
-        question_type_filter: "all",
         selection_mode: selectionMode,
       });
 

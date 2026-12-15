@@ -30,7 +30,9 @@ export async function createExamAction(
     }
 
     const poolData = await query<Question>(
-      `SELECT * FROM public.questions WHERE user_id = $1 AND subject_id = $2 ORDER BY created_at ASC`,
+      `SELECT * FROM public.questions
+       WHERE user_id = $1 AND subject_id = $2 AND question_type = 'mcq'
+       ORDER BY created_at ASC`,
       [questionBankOwnerId, cfg.subject_id]
     );
 
@@ -56,7 +58,6 @@ export async function createExamAction(
     const selected = selectExamQuestions(poolData, {
       topicFilters: cfg.topics ?? (cfg.topic ? [cfg.topic] : undefined),
       difficultyFilter: cfg.difficulty_filter,
-      questionTypeFilter: cfg.question_type_filter,
       selectionMode: cfg.selection_mode,
       count: cfg.question_count,
       includeAll: cfg.include_all,
@@ -69,8 +70,8 @@ export async function createExamAction(
       };
     }
 
-    const mcqCount = selected.filter((q) => q.question_type === "mcq").length;
-    const writtenCount = selected.length - mcqCount;
+    const mcqCount = selected.length;
+    const writtenCount = 0;
     const topicTitle = cfg.topics?.length
       ? `${cfg.topics.length} Topic${cfg.topics.length === 1 ? "" : "s"}`
       : cfg.topic;
@@ -112,16 +113,16 @@ export async function createExamAction(
           `INSERT INTO public.exam_questions (
              exam_id, user_id, question_id, question_order,
              question_text, question_type, option_a, option_b, option_c, option_d,
-             correct_answer, explanation, difficulty, topic, marks
+             correct_answer, explanation, difficulty, topic, question_bank, marks
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 1)`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 1)`,
           [
             newExamId,
             user.id,
             q.id,
             idx + 1,
             q.question_text,
-            q.question_type,
+            "mcq",
             q.option_a,
             q.option_b,
             q.option_c,
@@ -130,6 +131,7 @@ export async function createExamAction(
             q.explanation,
             q.difficulty,
             q.topic,
+            q.question_bank,
           ]
         );
       }

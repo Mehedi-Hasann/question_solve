@@ -30,7 +30,6 @@ export function TopicPracticeButton({
         include_all: true,
         duration_minutes: durationMinutes,
         difficulty_filter: "all",
-        question_type_filter: "all",
         selection_mode: "sequential",
       });
 

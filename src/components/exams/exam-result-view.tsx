@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   XCircle,
@@ -10,17 +9,14 @@ import {
   Clock,
   Trophy,
   RotateCcw,
-  FileEdit,
   ArrowLeft,
 } from "lucide-react";
-import { reviewWrittenAnswerAction } from "@/app/actions/exams";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MathText } from "@/components/math-text";
-import { useToast } from "@/components/toast-provider";
 import { cn, formatDate, formatReadableDuration } from "@/lib/utils";
-import type { AnswerReviewStatus, Exam, ExamQuestionWithAnswer } from "@/types/database";
+import type { Exam, ExamQuestionWithAnswer } from "@/types/database";
 
 interface ExamResultViewProps {
   exam: Exam;
@@ -28,48 +24,15 @@ interface ExamResultViewProps {
 }
 
 export function ExamResultView({ exam, questions }: ExamResultViewProps) {
-  const router = useRouter();
-  const { toast } = useToast();
   const [filter, setFilter] = useState<"all" | "correct" | "incorrect" | "unanswered">("all");
-  const [reviewingId, setReviewingId] = useState<string | null>(null);
 
-  const writtenQuestions = questions.filter((q) => q.question_type === "written");
-  const mcqQuestions = questions.filter((q) => q.question_type === "mcq");
-
-  const filteredMcq = mcqQuestions.filter((q) => {
+  const filteredQuestions = questions.filter((q) => {
     const selected = q.answer?.selected_answer;
     if (filter === "correct") return q.answer?.is_correct === true;
     if (filter === "incorrect") return Boolean(selected) && q.answer?.is_correct === false;
     if (filter === "unanswered") return !selected;
     return true;
   });
-
-  const handleManualReview = async (
-    examQuestionId: string,
-    reviewStatus: Extract<
-      AnswerReviewStatus,
-      "reviewed_correct" | "reviewed_partial" | "reviewed_incorrect"
-    >,
-    awardedMarks: number
-  ) => {
-    setReviewingId(examQuestionId);
-    try {
-      const res = await reviewWrittenAnswerAction({
-        examId: exam.id,
-        examQuestionId,
-        reviewStatus,
-        awardedMarks,
-      });
-      if (!res.ok) {
-        toast({ title: "Review update failed", description: res.error, type: "error" });
-        return;
-      }
-      toast({ title: "Written answer review saved", type: "success" });
-      router.refresh();
-    } finally {
-      setReviewingId(null);
-    }
-  };
 
   const statItems = [
     { label: "Total Questions", value: exam.total_questions, tone: "text-slate-900 dark:text-white" },
@@ -153,124 +116,11 @@ export function ExamResultView({ exam, questions }: ExamResultViewProps) {
         </CardContent>
       </Card>
 
-      {/* Written Questions Separate Manual Review Section */}
-      {writtenQuestions.length > 0 ? (
-        <Card>
-          <CardHeader className="border-b border-slate-100 dark:border-slate-800">
-            <CardTitle className="flex items-center gap-2">
-              <FileEdit className="h-5 w-5 text-violet-600 dark:text-violet-400" />
-              Written Questions — Manual Review ({writtenQuestions.length})
-            </CardTitle>
-            <CardDescription>
-              Written answers are shown separately so you can compare them against your model
-              answers and self-grade them.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-6 space-y-5">
-            {writtenQuestions.map((q) => {
-              const reviewStatus = q.answer?.review_status ?? "pending_review";
-              const isPending = reviewStatus === "pending_review";
-              return (
-                <div
-                  key={q.id}
-                  className="rounded-2xl border border-slate-200 p-5 space-y-4 dark:border-slate-800"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-500">
-                      Question #{q.question_order} · Written ({q.marks} mark)
-                    </span>
-                    <Badge
-                      variant={
-                        reviewStatus === "reviewed_correct"
-                          ? "success"
-                          : reviewStatus === "reviewed_partial"
-                            ? "warning"
-                            : reviewStatus === "reviewed_incorrect"
-                              ? "danger"
-                              : "outline"
-                      }
-                    >
-                      {isPending
-                        ? "Pending Manual Review"
-                        : reviewStatus === "reviewed_correct"
-                          ? `Reviewed: Correct (${q.answer?.awarded_marks} mark)`
-                          : reviewStatus === "reviewed_partial"
-                            ? `Reviewed: Partial (${q.answer?.awarded_marks} mark)`
-                            : "Reviewed: Incorrect (0 mark)"}
-                    </Badge>
-                  </div>
-
-                  <div className="text-base font-medium text-slate-900 dark:text-slate-100">
-                    <MathText text={q.question_text} />
-                  </div>
-
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="rounded-xl bg-slate-50 p-3.5 text-sm dark:bg-slate-950/60">
-                      <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        Your Written Answer
-                      </p>
-                      {q.answer?.selected_answer ? (
-                        <MathText text={q.answer.selected_answer} />
-                      ) : (
-                        <span className="italic text-slate-400">No answer submitted</span>
-                      )}
-                    </div>
-
-                    <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-3.5 text-sm dark:border-emerald-900/50 dark:bg-emerald-950/30">
-                      <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                        Model / Reference Answer
-                      </p>
-                      <MathText text={q.correct_answer} />
-                    </div>
-                  </div>
-
-                  {q.explanation ? (
-                    <div className="rounded-xl bg-blue-50/50 p-3.5 text-sm text-slate-700 dark:bg-blue-950/30 dark:text-slate-300">
-                      <span className="font-semibold">Explanation: </span>
-                      <MathText text={q.explanation} />
-                    </div>
-                  ) : null}
-
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <span className="text-xs font-medium text-slate-500 mr-1">Self-grade:</span>
-                    <Button
-                      size="sm"
-                      variant={reviewStatus === "reviewed_correct" ? "primary" : "outline"}
-                      disabled={reviewingId === q.id}
-                      onClick={() => handleManualReview(q.id, "reviewed_correct", q.marks)}
-                    >
-                      Correct ({q.marks})
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={reviewStatus === "reviewed_partial" ? "primary" : "outline"}
-                      disabled={reviewingId === q.id}
-                      onClick={() => handleManualReview(q.id, "reviewed_partial", q.marks * 0.5)}
-                    >
-                      Partial ({q.marks * 0.5})
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={reviewStatus === "reviewed_incorrect" ? "danger" : "outline"}
-                      disabled={reviewingId === q.id}
-                      onClick={() => handleManualReview(q.id, "reviewed_incorrect", 0)}
-                    >
-                      Incorrect (0)
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {/* MCQ Detailed Answer Review */}
-      {mcqQuestions.length > 0 ? (
+      {questions.length > 0 ? (
         <Card>
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 dark:border-slate-800">
             <div>
-              <CardTitle>Detailed Answer Review ({mcqQuestions.length} MCQ)</CardTitle>
+              <CardTitle>Detailed Answer Review ({questions.length})</CardTitle>
               <CardDescription>
                 Inspect your selected option, the correct answer, and full explanation.
               </CardDescription>
@@ -302,12 +152,12 @@ export function ExamResultView({ exam, questions }: ExamResultViewProps) {
           </CardHeader>
 
           <CardContent className="pt-6 space-y-4">
-            {filteredMcq.length === 0 ? (
+            {filteredQuestions.length === 0 ? (
               <p className="py-6 text-center text-sm text-slate-500">
                 No questions match this filter.
               </p>
             ) : (
-              filteredMcq.map((q) => {
+              filteredQuestions.map((q) => {
                 const selected = q.answer?.selected_answer;
                 const isCorrect = q.answer?.is_correct === true;
                 const isUnanswered = !selected;
@@ -343,7 +193,7 @@ export function ExamResultView({ exam, questions }: ExamResultViewProps) {
                       )}
                     </div>
 
-                    <div className="text-base font-medium text-slate-900 dark:text-slate-100">
+                    <div className="text-lg font-medium leading-relaxed text-slate-900 dark:text-slate-100 sm:text-xl">
                       <MathText text={q.question_text} />
                     </div>
 
@@ -404,12 +254,14 @@ export function ExamResultView({ exam, questions }: ExamResultViewProps) {
                     </div>
 
                     {q.explanation ? (
-                      <div className="rounded-xl bg-slate-50 p-3.5 text-sm text-slate-700 dark:bg-slate-950/60 dark:text-slate-300">
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">
-                          Explanation:{" "}
-                        </span>
-                        <MathText text={q.explanation} />
-                      </div>
+                      <details className="rounded-xl bg-slate-50 p-3.5 text-sm text-slate-700 dark:bg-slate-950/60 dark:text-slate-300">
+                        <summary className="cursor-pointer font-semibold text-slate-900 dark:text-slate-100">
+                          Show Explanation
+                        </summary>
+                        <div className="pt-3">
+                          <MathText text={q.explanation} />
+                        </div>
+                      </details>
                     ) : null}
                   </div>
                 );

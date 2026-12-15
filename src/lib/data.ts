@@ -9,7 +9,6 @@ import type {
   ExamQuestionWithAnswer,
   ExamWithDetails,
   Question,
-  QuestionType,
   SubjectWithStats,
 } from "@/types/database";
 
@@ -29,8 +28,6 @@ export async function getSubjectsWithStats(): Promise<SubjectWithStats[]> {
   const rows = await query<
     SubjectWithStats & {
       question_count: string | number;
-      mcq_count: string | number;
-      written_count: string | number;
       easy_count: string | number;
       medium_count: string | number;
       hard_count: string | number;
@@ -39,8 +36,6 @@ export async function getSubjectsWithStats(): Promise<SubjectWithStats[]> {
     `SELECT
        s.*,
        COUNT(q.id)::int AS question_count,
-       COUNT(q.id) FILTER (WHERE q.question_type = 'mcq')::int AS mcq_count,
-       COUNT(q.id) FILTER (WHERE q.question_type = 'written')::int AS written_count,
        COUNT(q.id) FILTER (WHERE q.difficulty = 'easy')::int AS easy_count,
        COUNT(q.id) FILTER (WHERE q.difficulty = 'medium')::int AS medium_count,
        COUNT(q.id) FILTER (WHERE q.difficulty = 'hard')::int AS hard_count
@@ -56,8 +51,6 @@ export async function getSubjectsWithStats(): Promise<SubjectWithStats[]> {
   return rows.map((r) => ({
     ...r,
     question_count: Number(r.question_count ?? 0),
-    mcq_count: Number(r.mcq_count ?? 0),
-    written_count: Number(r.written_count ?? 0),
     easy_count: Number(r.easy_count ?? 0),
     medium_count: Number(r.medium_count ?? 0),
     hard_count: Number(r.hard_count ?? 0),
@@ -70,8 +63,6 @@ export async function getSubjectById(subjectId: string): Promise<SubjectWithStat
   const row = await queryOne<
     SubjectWithStats & {
       question_count: string | number;
-      mcq_count: string | number;
-      written_count: string | number;
       easy_count: string | number;
       medium_count: string | number;
       hard_count: string | number;
@@ -80,8 +71,6 @@ export async function getSubjectById(subjectId: string): Promise<SubjectWithStat
     `SELECT
        s.*,
        COUNT(q.id)::int AS question_count,
-       COUNT(q.id) FILTER (WHERE q.question_type = 'mcq')::int AS mcq_count,
-       COUNT(q.id) FILTER (WHERE q.question_type = 'written')::int AS written_count,
        COUNT(q.id) FILTER (WHERE q.difficulty = 'easy')::int AS easy_count,
        COUNT(q.id) FILTER (WHERE q.difficulty = 'medium')::int AS medium_count,
        COUNT(q.id) FILTER (WHERE q.difficulty = 'hard')::int AS hard_count
@@ -97,8 +86,6 @@ export async function getSubjectById(subjectId: string): Promise<SubjectWithStat
   return {
     ...row,
     question_count: Number(row.question_count ?? 0),
-    mcq_count: Number(row.mcq_count ?? 0),
-    written_count: Number(row.written_count ?? 0),
     easy_count: Number(row.easy_count ?? 0),
     medium_count: Number(row.medium_count ?? 0),
     hard_count: Number(row.hard_count ?? 0),
@@ -159,13 +146,17 @@ export async function getTopicQuestionCount(subjectId: string, topic: string): P
 export async function getTopicQuestions(subjectId: string, topic: string): Promise<Question[]> {
   await requireUser();
   const ownerId = await getQuestionBankOwnerId();
-  return query<Question>(
+  const questions = await query<Question>(
     `SELECT *
      FROM public.questions
      WHERE user_id = $1 AND subject_id = $2 AND topic = $3
-     ORDER BY created_at ASC, id ASC`,
+     ORDER BY question_order ASC`,
     [ownerId, subjectId, topic]
   );
+  return questions.map((question) => ({
+    ...question,
+    question_order: Number(question.question_order),
+  }));
 }
 
 export async function getDashboardData(): Promise<{
@@ -197,8 +188,6 @@ export async function getDashboardData(): Promise<{
 
   const totalSubjects = subjects.length;
   const totalQuestions = subjects.reduce((acc, s) => acc + s.question_count, 0);
-  const totalMcqQuestions = subjects.reduce((acc, s) => acc + s.mcq_count, 0);
-  const totalWrittenQuestions = subjects.reduce((acc, s) => acc + s.written_count, 0);
 
   return {
     stats: {
@@ -206,8 +195,6 @@ export async function getDashboardData(): Promise<{
       totalQuestions,
       totalExamsTaken: Number(examAgg?.total_exams ?? 0),
       averageExamScore: Number(examAgg?.avg_score ?? 0),
-      totalMcqQuestions,
-      totalWrittenQuestions,
     },
     subjects,
     recentExams: recentExamRows.map(mapExamRow),
@@ -219,7 +206,6 @@ export interface QuestionQueryFilters {
   topic?: string;
   search?: string;
   difficulty?: "all" | DifficultyLevel;
-  questionType?: "all" | QuestionType;
   sort?: "newest" | "oldest" | "difficulty_asc" | "difficulty_desc";
   page?: number;
   pageSize?: number;
@@ -253,10 +239,6 @@ export async function getQuestionsPaginated(filters: QuestionQueryFilters): Prom
     params.push(filters.difficulty);
     conditions.push(`q.difficulty = $${params.length}`);
   }
-  if (filters.questionType && filters.questionType !== "all") {
-    params.push(filters.questionType);
-    conditions.push(`q.question_type = $${params.length}`);
-  }
   if (filters.search && filters.search.trim().length > 0) {
     params.push(`%${filters.search.trim()}%`);
     const pIdx = params.length;
@@ -267,22 +249,24 @@ export async function getQuestionsPaginated(filters: QuestionQueryFilters): Prom
 
   const whereClause = conditions.join(" AND ");
 
-  let orderBy = "q.created_at DESC";
+  let orderBy = "q.question_order ASC";
   switch (filters.sort) {
     case "oldest":
-      orderBy = "q.created_at ASC";
+      orderBy = "q.question_order ASC";
       break;
     case "difficulty_asc":
       orderBy =
-        "CASE q.difficulty WHEN 'easy' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END ASC, q.created_at DESC";
+        "CASE q.difficulty WHEN 'easy' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END ASC, q.question_order ASC";
       break;
     case "difficulty_desc":
       orderBy =
-        "CASE q.difficulty WHEN 'hard' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END ASC, q.created_at DESC";
+        "CASE q.difficulty WHEN 'hard' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END ASC, q.question_order ASC";
       break;
     case "newest":
+      orderBy = "q.question_order DESC";
+      break;
     default:
-      orderBy = "q.created_at DESC";
+      orderBy = "q.question_order ASC";
       break;
   }
 
@@ -319,8 +303,10 @@ export async function getQuestionsPaginated(filters: QuestionQueryFilters): Prom
     id: r.id,
     user_id: r.user_id,
     subject_id: r.subject_id,
+    question_order: Number(r.question_order),
     question_text: r.question_text,
     question_type: r.question_type,
+    question_bank: r.question_bank,
     option_a: r.option_a,
     option_b: r.option_b,
     option_c: r.option_c,
@@ -378,8 +364,10 @@ export async function getQuestionById(questionId: string): Promise<Question | nu
     id: r.id,
     user_id: r.user_id,
     subject_id: r.subject_id,
+    question_order: Number(r.question_order),
     question_text: r.question_text,
     question_type: r.question_type,
+    question_bank: r.question_bank,
     option_a: r.option_a,
     option_b: r.option_b,
     option_c: r.option_c,

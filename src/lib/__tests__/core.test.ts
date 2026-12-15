@@ -76,6 +76,18 @@ describe("validations", () => {
     expect(res.success).toBe(false);
   });
 
+  it("rejects written question submissions", () => {
+    const res = questionSchema.safeParse({
+      subject_id: "11111111-1111-4111-8111-111111111111",
+      question_text: "Sample question?",
+      question_type: "written",
+      correct_answer: "Model answer",
+      difficulty: "medium",
+    });
+
+    expect(res.success).toBe(false);
+  });
+
   it("validates subject names in Bengali", () => {
     const res = subjectSchema.safeParse({
       name: "বাংলা ভাষা ও সাহিত্য",
@@ -116,8 +128,10 @@ describe("exam-engine", () => {
       id: "q1",
       user_id: "u1",
       subject_id: "s1",
+      question_order: 1,
       question_text: "Q1",
       question_type: "mcq",
+      question_bank: null,
       option_a: "1",
       option_b: "2",
       option_c: "3",
@@ -133,8 +147,10 @@ describe("exam-engine", () => {
       id: "q2",
       user_id: "u1",
       subject_id: "s1",
+      question_order: 2,
       question_text: "Q2",
       question_type: "mcq",
+      question_bank: null,
       option_a: "1",
       option_b: "2",
       option_c: "3",
@@ -150,8 +166,10 @@ describe("exam-engine", () => {
       id: "q3",
       user_id: "u1",
       subject_id: "s1",
+      question_order: 3,
       question_text: "Q3 Written",
       question_type: "written",
+      question_bank: null,
       option_a: null,
       option_b: null,
       option_c: null,
@@ -175,7 +193,18 @@ describe("exam-engine", () => {
     expect(selected.map((q) => q.id)).toEqual(["q2"]);
   });
 
-  it("uses a stable order when sequential questions share a creation time", () => {
+  it("keeps all included questions in upload order even when random order is selected", () => {
+    const selected = selectExamQuestions([samplePool[1], samplePool[0]], {
+      difficultyFilter: "all",
+      selectionMode: "random",
+      count: 2,
+      includeAll: true,
+    });
+
+    expect(selected.map((question) => question.id)).toEqual(["q1", "q2"]);
+  });
+
+  it("orders sequential questions by upload order regardless of creation timestamps", () => {
     const sameTimePool = [
       { ...samplePool[1], created_at: "2026-01-01T00:00:00Z" },
       { ...samplePool[0], created_at: "2026-01-01T00:00:00Z" },
@@ -383,8 +412,8 @@ describe("import-export", () => {
     const csv = serializeQuestionsToCsv([
       {
         subject_name: "বাংলা ভাষা ও সাহিত্য",
+        question_bank: "BCS বাংলা",
         question_text: "‘অগ্নিবীণা’ কাব্যগ্রন্থের রচয়িতা কে?",
-        question_type: "mcq",
         option_a: "কাজী নজরুল ইসলাম",
         option_b: "রবীন্দ্রনাথ ঠাকুর",
         option_c: "জসীমউদ্দীন",
@@ -396,11 +425,50 @@ describe("import-export", () => {
       },
     ]);
 
+    expect(csv).toContain(
+      "question_bank,question_text,option_a,option_b,option_c,option_d,correct_answer,explanation,level,topic"
+    );
+    expect(csv).not.toContain("question_type");
+    expect(csv).not.toContain("difficulty");
+
     const parsed = parseQuestionsFromCsv(csv);
     expect(parsed.errors).toEqual([]);
     expect(parsed.valid).toHaveLength(1);
-    expect(parsed.valid[0].subject_name).toBe("বাংলা ভাষা ও সাহিত্য");
+    expect(parsed.valid[0].subject_name).toBeUndefined();
+    expect(parsed.valid[0].question_bank).toBe("BCS বাংলা");
+    expect(parsed.valid[0].question_type).toBe("mcq");
+    expect(parsed.valid[0].difficulty).toBe("easy");
     expect(parsed.valid[0].correct_answer).toBe("A");
+  });
+
+  it("accepts optional question_bank and level columns without routing by bank label", () => {
+    const parsed = parseQuestionsFromCsv(
+      "question_bank,question_text,option_a,option_b,option_c,option_d,correct_answer,level,topic\n" +
+        "BCS,প্রশ্ন এক?,ক,খ,গ,ঘ,A,hard,সাহিত্য\n" +
+        ",প্রশ্ন দুই?,ক,খ,গ,ঘ,B,,ব্যাকরণ"
+    );
+
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.valid.map((question) => question.question_bank)).toEqual(["BCS", null]);
+    expect(parsed.valid.map((question) => question.subject_name)).toEqual([undefined, undefined]);
+    expect(parsed.valid.map((question) => question.difficulty)).toEqual(["hard", "medium"]);
+    expect(parsed.valid.map((question) => question.topic)).toEqual(["সাহিত্য", "ব্যাকরণ"]);
+  });
+
+  it("imports questions as MCQ and requires all four options", () => {
+    const parsed = parseQuestionsFromCsv(
+      "question_bank,question_text,question_type,option_a,option_b,option_c,option_d,correct_answer\n" +
+        "বাংলাদেশ,প্রশ্ন কী?,written,ক,খ,গ,ঘ,A"
+    );
+
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.valid[0].question_type).toBe("mcq");
+
+    const invalid = parseQuestionsFromCsv(
+      "question_bank,question_text,correct_answer\nবাংলাদেশ,প্রশ্ন কী?,A"
+    );
+    expect(invalid.valid).toHaveLength(0);
+    expect(invalid.errors[0]).toContain("Requires option_a, option_b, option_c, and option_d");
   });
 
   it("parses JSON backup payloads", () => {
@@ -410,6 +478,7 @@ describe("import-export", () => {
       questions: [
         {
           subject_name: "সাধারণ বিজ্ঞান",
+          question_bank: "বিজ্ঞান ব্যাংক",
           question_text: "পানির রাসায়নিক সংকেত কী?",
           question_type: "mcq",
           option_a: "H2O",

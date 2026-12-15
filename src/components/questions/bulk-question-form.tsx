@@ -8,12 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/toast-provider";
-import type { DifficultyLevel, QuestionType, Subject } from "@/types/database";
+import type { DifficultyLevel, Subject } from "@/types/database";
 
 interface DraftQuestionRow {
   id: string;
   question_text: string;
-  question_type: QuestionType;
   option_a: string;
   option_b: string;
   option_c: string;
@@ -28,7 +27,6 @@ function createEmptyDraft(): DraftQuestionRow {
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     question_text: "",
-    question_type: "mcq",
     option_a: "",
     option_b: "",
     option_c: "",
@@ -82,11 +80,11 @@ export function BulkQuestionForm({
       const payload = nonEmpty.map((r) => ({
         subject_id: subjectId,
         question_text: r.question_text,
-        question_type: r.question_type,
-        option_a: r.question_type === "mcq" ? r.option_a : null,
-        option_b: r.question_type === "mcq" ? r.option_b : null,
-        option_c: r.question_type === "mcq" ? r.option_c : null,
-        option_d: r.question_type === "mcq" ? r.option_d : null,
+        question_type: "mcq" as const,
+        option_a: r.option_a,
+        option_b: r.option_b,
+        option_c: r.option_c,
+        option_d: r.option_d,
         correct_answer: r.correct_answer,
         explanation: r.explanation || null,
         difficulty: r.difficulty,
@@ -156,20 +154,6 @@ export function BulkQuestionForm({
                   </span>
                   <div className="flex items-center gap-2">
                     <Select
-                      value={row.question_type}
-                      onChange={(e) => {
-                        const t = e.target.value as QuestionType;
-                        updateRow(row.id, {
-                          question_type: t,
-                          correct_answer: t === "mcq" ? "A" : "",
-                        });
-                      }}
-                      className="h-8 w-28 text-xs"
-                    >
-                      <option value="mcq">MCQ</option>
-                      <option value="written">Written</option>
-                    </Select>
-                    <Select
                       value={row.difficulty}
                       onChange={(e) =>
                         updateRow(row.id, { difficulty: e.target.value as DifficultyLevel })
@@ -201,8 +185,7 @@ export function BulkQuestionForm({
                   className="min-h-[68px]"
                 />
 
-                {row.question_type === "mcq" ? (
-                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
                     <Input
                       placeholder="Option A"
                       value={row.option_a}
@@ -232,16 +215,7 @@ export function BulkQuestionForm({
                       <option value="C">Answer: C</option>
                       <option value="D">Answer: D</option>
                     </Select>
-                  </div>
-                ) : (
-                  <Textarea
-                    rows={2}
-                    placeholder="Model / reference answer..."
-                    value={row.correct_answer}
-                    onChange={(e) => updateRow(row.id, { correct_answer: e.target.value })}
-                    className="min-h-[64px]"
-                  />
-                )}
+                </div>
 
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <Input

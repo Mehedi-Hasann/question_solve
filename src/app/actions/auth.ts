@@ -18,8 +18,12 @@ export async function loginAction(input: {
   try {
     await ensureAdminAccount();
     const username = parsed.data.username.toLowerCase();
-    const user = await queryOne<{ id: string; password_hash: string }>(
-      `SELECT id, password_hash
+    const user = await queryOne<{
+      id: string;
+      password_hash: string;
+      is_authenticated: boolean;
+    }>(
+      `SELECT id, password_hash, is_authenticated
        FROM public.auth_users
        WHERE lower(username) = $1
        LIMIT 1`,
@@ -27,6 +31,12 @@ export async function loginAction(input: {
     );
     if (!user || !(await verifyPassword(parsed.data.password, user.password_hash))) {
       return { ok: false, error: "Username or password is incorrect." };
+    }
+    if (!user.is_authenticated) {
+      return {
+        ok: false,
+        error: "Your account is awaiting activation. Please contact the administrator.",
+      };
     }
 
     await createSession(user.id);
@@ -53,7 +63,7 @@ export async function signupAction(input: {
     const username = parsed.data.username.toLowerCase();
     const email = `${username}@users.myquestionbank.local`;
     const passwordHash = await hashPassword(parsed.data.password);
-    const userId = await withTransaction(async (client) => {
+    await withTransaction(async (client) => {
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO public.auth_users (username, email, password_hash, role)
          VALUES ($1, $2, $3, 'user')
@@ -66,10 +76,8 @@ export async function signupAction(input: {
          VALUES ($1, $2, $3, TRUE)`,
         [id, email, username]
       );
-      return id;
     });
 
-    await createSession(userId);
     return { ok: true };
   } catch (error) {
     const databaseError = error as { code?: string };

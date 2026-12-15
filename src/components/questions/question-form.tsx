@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { MathText } from "@/components/math-text";
 import { useToast } from "@/components/toast-provider";
-import type { DifficultyLevel, Question, QuestionType, Subject } from "@/types/database";
+import type { DifficultyLevel, Question, Subject } from "@/types/database";
 
 interface QuestionFormProps {
   subjects: Subject[];
@@ -36,16 +36,13 @@ export function QuestionForm({
     initialQuestion?.subject_id || defaultSubjectId || subjects[0]?.id || ""
   );
   const [subjectLocked, setSubjectLocked] = useState(isEditing);
-  const [questionType, setQuestionType] = useState<QuestionType>(
-    initialQuestion?.question_type ?? "mcq"
-  );
   const [questionText, setQuestionText] = useState(initialQuestion?.question_text ?? "");
   const [optionA, setOptionA] = useState(initialQuestion?.option_a ?? "");
   const [optionB, setOptionB] = useState(initialQuestion?.option_b ?? "");
   const [optionC, setOptionC] = useState(initialQuestion?.option_c ?? "");
   const [optionD, setOptionD] = useState(initialQuestion?.option_d ?? "");
   const [correctAnswer, setCorrectAnswer] = useState(
-    initialQuestion?.correct_answer ?? (initialQuestion?.question_type === "written" ? "" : "A")
+    initialQuestion?.correct_answer ?? "A"
   );
   const [explanation, setExplanation] = useState(initialQuestion?.explanation ?? "");
   const [difficulty, setDifficulty] = useState<DifficultyLevel>(
@@ -79,22 +76,13 @@ export function QuestionForm({
     return () => clearTimeout(timer);
   }, [subjectId, questionText, initialQuestion?.id]);
 
-  const handleTypeChange = (nextType: QuestionType) => {
-    setQuestionType(nextType);
-    if (nextType === "mcq" && !["A", "B", "C", "D"].includes(correctAnswer.toUpperCase())) {
-      setCorrectAnswer("A");
-    } else if (nextType === "written" && ["A", "B", "C", "D"].includes(correctAnswer)) {
-      setCorrectAnswer("");
-    }
-  };
-
   const resetForNext = () => {
     setQuestionText("");
     setOptionA("");
     setOptionB("");
     setOptionC("");
     setOptionD("");
-    setCorrectAnswer(questionType === "mcq" ? "A" : "");
+    setCorrectAnswer("A");
     setExplanation("");
     setDuplicateCount(0);
   };
@@ -110,11 +98,11 @@ export function QuestionForm({
       const payload = {
         subject_id: subjectId,
         question_text: questionText,
-        question_type: questionType,
-        option_a: questionType === "mcq" ? optionA : null,
-        option_b: questionType === "mcq" ? optionB : null,
-        option_c: questionType === "mcq" ? optionC : null,
-        option_d: questionType === "mcq" ? optionD : null,
+        question_type: "mcq" as const,
+        option_a: optionA,
+        option_b: optionB,
+        option_c: optionC,
+        option_d: optionD,
         correct_answer: correctAnswer,
         explanation: explanation || null,
         difficulty,
@@ -183,8 +171,8 @@ export function QuestionForm({
           }}
           className="space-y-5"
         >
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
               <div className="flex items-center justify-between mb-1.5">
                 <Label htmlFor="q-subject" className="mb-0">
                   Subject *
@@ -227,17 +215,6 @@ export function QuestionForm({
               ) : null}
             </div>
 
-            <div>
-              <Label htmlFor="q-type">Question Type *</Label>
-              <Select
-                id="q-type"
-                value={questionType}
-                onChange={(e) => handleTypeChange(e.target.value as QuestionType)}
-              >
-                <option value="mcq">MCQ (Multiple Choice)</option>
-                <option value="written">Written / Descriptive</option>
-              </Select>
-            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -306,8 +283,7 @@ export function QuestionForm({
             ) : null}
           </div>
 
-          {questionType === "mcq" ? (
-            <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+          <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="opt-a">Option A *</Label>
@@ -386,20 +362,7 @@ export function QuestionForm({
                   ))}
                 </div>
               ) : null}
-            </div>
-          ) : (
-            <div>
-              <Label htmlFor="q-correct-written">Model / Reference Answer *</Label>
-              <Textarea
-                id="q-correct-written"
-                required
-                rows={4}
-                placeholder="Write the model/reference answer for self-review after exams..."
-                value={correctAnswer}
-                onChange={(e) => setCorrectAnswer(e.target.value)}
-              />
-            </div>
-          )}
+          </div>
 
           <div>
             <Label htmlFor="q-explanation">Explanation (Optional)</Label>

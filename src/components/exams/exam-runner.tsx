@@ -10,11 +10,9 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { saveExamAnswerAction, submitExamAction } from "@/app/actions/exams";
-import { DIFFICULTY_META } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MathText } from "@/components/math-text";
 import { useToast } from "@/components/toast-provider";
@@ -156,19 +154,6 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
     });
   };
 
-  const handleWrittenChange = (questionId: string, val: string) => {
-    setAnswers((prev) => ({ ...prev, [questionId]: val }));
-  };
-
-  const handleWrittenBlur = async (questionId: string) => {
-    const val = answersRef.current[questionId]?.trim() || null;
-    await saveExamAnswerAction({
-      examId: exam.id,
-      examQuestionId: questionId,
-      selectedAnswer: val,
-    });
-  };
-
   if (questions.length === 0) return null;
 
   const isLowTime = remainingSeconds <= 60;
@@ -201,7 +186,6 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
           </div>
 
           {questions.map((question, idx) => {
-            const diff = DIFFICULTY_META[question.difficulty];
             return (
               <div
                 key={question.id}
@@ -219,32 +203,22 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
                         <span className="text-sm font-bold text-blue-600 dark:text-blue-400">
                           Question {idx + 1} of {questions.length}
                         </span>
-                        <Badge variant={question.question_type === "mcq" ? "info" : "outline"}>
-                          {question.question_type === "mcq" ? "MCQ" : "Written"}
-                        </Badge>
-                        <span
-                          className={cn(
-                            "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
-                            diff.badgeClass
-                          )}
-                        >
-                          {diff.label}
-                        </span>
-                        {question.topic ? (
-                          <Badge variant="default">{question.topic}</Badge>
+                        {question.question_bank ? (
+                          <Badge variant="default">{question.question_bank}</Badge>
                         ) : null}
                       </div>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {question.marks} Mark
-                      </span>
                     </div>
 
-                    <div className="text-base font-medium leading-relaxed text-slate-900 dark:text-slate-100 sm:text-lg">
+                    <div
+                      className={cn(
+                        "font-medium leading-relaxed text-slate-900 dark:text-slate-100",
+                        exam.mode === "practice" ? "text-2xl sm:text-3xl" : "text-base sm:text-lg"
+                      )}
+                    >
                       <MathText text={question.question_text} />
                     </div>
 
-                    {question.question_type === "mcq" ? (
-                      <div className="space-y-3">
+                    <div className="space-y-3">
                         {(
                           [
                             ["A", question.option_a],
@@ -282,25 +256,7 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
                             </button>
                           );
                         })}
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <label
-                          htmlFor={`answer-${question.id}`}
-                          className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
-                        >
-                          Your Written Answer
-                        </label>
-                        <Textarea
-                          id={`answer-${question.id}`}
-                          rows={6}
-                          placeholder="Type your detailed answer here (Bengali, English, or notes). Written answers are shown separately for manual review after submission."
-                          value={answers[question.id] ?? ""}
-                          onChange={(e) => handleWrittenChange(question.id, e.target.value)}
-                          onBlur={() => handleWrittenBlur(question.id)}
-                        />
-                      </div>
-                    )}
+                    </div>
                   </CardContent>
                 </Card>
               </div>
@@ -328,7 +284,7 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
         </div>
 
         {/* Question Navigation Palette */}
-        <div className="hidden space-y-4 lg:sticky lg:top-4 lg:z-20 lg:order-last lg:col-span-4 lg:block lg:self-start">
+        <div className="hidden space-y-4 lg:sticky lg:top-4 lg:z-20 lg:order-last lg:col-span-4 lg:block lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
           <Card>
             <CardContent className="space-y-4 p-4 sm:p-5">
               <div>
@@ -430,7 +386,7 @@ export function ExamRunner({ exam, questions }: ExamRunnerProps) {
         loading={submitting}
         variant="primary"
         title="Submit Examination?"
-        description={`You have answered ${answeredCount} of ${questions.length} questions (${unansweredCount} unanswered). Once submitted, MCQ answers are graded immediately and saved to your Exam History.`}
+        description={`You have answered ${answeredCount} of ${questions.length} questions (${unansweredCount} unanswered). Once submitted, your answers are graded and saved to your Exam History.`}
         confirmLabel="Submit Exam"
       />
     </div>

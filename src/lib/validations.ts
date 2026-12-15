@@ -19,7 +19,7 @@ export const questionSchema = z
   .object({
     subject_id: z.string().uuid("Please select a valid subject"),
     question_text: z.string().trim().min(1, "Question text is required"),
-    question_type: z.enum(["mcq", "written"]),
+    question_type: z.literal("mcq"),
     option_a: z.string().trim().optional().nullable(),
     option_b: z.string().trim().optional().nullable(),
     option_c: z.string().trim().optional().nullable(),
@@ -30,26 +30,24 @@ export const questionSchema = z
     topic: z.string().trim().max(150).optional().nullable(),
   })
   .superRefine((data, ctx) => {
-    if (data.question_type === "mcq") {
-      if (!data.option_a?.trim()) {
-        ctx.addIssue({ code: "custom", path: ["option_a"], message: "Option A is required for MCQ" });
-      }
-      if (!data.option_b?.trim()) {
-        ctx.addIssue({ code: "custom", path: ["option_b"], message: "Option B is required for MCQ" });
-      }
-      if (!data.option_c?.trim()) {
-        ctx.addIssue({ code: "custom", path: ["option_c"], message: "Option C is required for MCQ" });
-      }
-      if (!data.option_d?.trim()) {
-        ctx.addIssue({ code: "custom", path: ["option_d"], message: "Option D is required for MCQ" });
-      }
-      if (!["A", "B", "C", "D"].includes(data.correct_answer.toUpperCase())) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["correct_answer"],
-          message: "Correct answer must be A, B, C, or D for MCQ",
-        });
-      }
+    if (!data.option_a?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["option_a"], message: "Option A is required" });
+    }
+    if (!data.option_b?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["option_b"], message: "Option B is required" });
+    }
+    if (!data.option_c?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["option_c"], message: "Option C is required" });
+    }
+    if (!data.option_d?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["option_d"], message: "Option D is required" });
+    }
+    if (!["A", "B", "C", "D"].includes(data.correct_answer.toUpperCase())) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["correct_answer"],
+        message: "Correct answer must be A, B, C, or D",
+      });
     }
   });
 
@@ -63,7 +61,6 @@ export const startExamSchema = z.object({
   duration_minutes: z.coerce.number().int().min(1).max(300).default(20),
   difficulty_filter: z.enum(["all", "easy", "medium", "hard"]).default("all"),
   selection_mode: z.enum(["random", "sequential"]).default("random"),
-  question_type_filter: z.enum(["all", "mcq", "written"]).default("all"),
 });
 
 export const updateProfileSchema = z.object({

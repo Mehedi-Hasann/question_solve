@@ -127,8 +127,8 @@ async function provisionAdminAccount(): Promise<void> {
 
     const passwordHash = await hashPassword(configuredPassword);
     const user = await client.query<{ id: string }>(
-      `INSERT INTO public.auth_users (username, email, password_hash, role)
-       VALUES ($1, $2, $3, 'admin')
+      `INSERT INTO public.auth_users (username, email, password_hash, role, is_authenticated)
+       VALUES ($1, $2, $3, 'admin', TRUE)
        RETURNING id`,
       [configuredUsername, email, passwordHash]
     );
@@ -250,7 +250,9 @@ export async function getAuthenticatedContext(): Promise<{
      FROM public.auth_sessions s
      JOIN public.auth_users u ON u.id = s.user_id
      LEFT JOIN public.profiles p ON p.id = u.id
-     WHERE s.token_hash = $1 AND s.expires_at > now()
+     WHERE s.token_hash = $1
+       AND s.expires_at > now()
+       AND u.is_authenticated = TRUE
      LIMIT 1`,
     [tokenHash]
   );

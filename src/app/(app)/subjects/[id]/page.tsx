@@ -90,8 +90,6 @@ async function SubjectDetailContent({
             All Subjects
           </Link>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="info">{subject.mcq_count} MCQ</Badge>
-            <Badge variant="outline">{subject.written_count} Written</Badge>
             <Badge variant="success">{subject.easy_count} Easy</Badge>
             <Badge variant="warning">{subject.medium_count} Medium</Badge>
             <Badge variant="danger">{subject.hard_count} Hard</Badge>

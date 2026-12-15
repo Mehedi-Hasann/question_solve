@@ -40,7 +40,7 @@ async function DashboardContent() {
     {
       label: "Total Questions",
       value: stats.totalQuestions,
-      sub: `${stats.totalMcqQuestions} MCQ · ${stats.totalWrittenQuestions} Written`,
+      sub: "Across all subjects",
       icon: <FileQuestion className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />,
       bg: "bg-emerald-50 dark:bg-emerald-950/60",
     },

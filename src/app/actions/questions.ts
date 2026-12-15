@@ -64,12 +64,12 @@ export async function createQuestionAction(
         user.id,
         d.subject_id,
         d.question_text,
-        d.question_type,
-        d.question_type === "mcq" ? d.option_a : null,
-        d.question_type === "mcq" ? d.option_b : null,
-        d.question_type === "mcq" ? d.option_c : null,
-        d.question_type === "mcq" ? d.option_d : null,
-        d.question_type === "mcq" ? d.correct_answer.toUpperCase() : d.correct_answer,
+        "mcq",
+        d.option_a,
+        d.option_b,
+        d.option_c,
+        d.option_d,
+        d.correct_answer.toUpperCase(),
         d.explanation || null,
         d.difficulty,
         d.topic || null,
@@ -121,12 +121,12 @@ export async function updateQuestionAction(
       [
         d.subject_id,
         d.question_text,
-        d.question_type,
-        d.question_type === "mcq" ? d.option_a : null,
-        d.question_type === "mcq" ? d.option_b : null,
-        d.question_type === "mcq" ? d.option_c : null,
-        d.question_type === "mcq" ? d.option_d : null,
-        d.question_type === "mcq" ? d.correct_answer.toUpperCase() : d.correct_answer,
+        "mcq",
+        d.option_a,
+        d.option_b,
+        d.option_c,
+        d.option_d,
+        d.correct_answer.toUpperCase(),
         d.explanation || null,
         d.difficulty,
         d.topic || null,
@@ -358,12 +358,12 @@ export async function bulkCreateQuestionsAction(
             user.id,
             d.subject_id,
             d.question_text,
-            d.question_type,
-            d.question_type === "mcq" ? d.option_a : null,
-            d.question_type === "mcq" ? d.option_b : null,
-            d.question_type === "mcq" ? d.option_c : null,
-            d.question_type === "mcq" ? d.option_d : null,
-            d.question_type === "mcq" ? d.correct_answer.toUpperCase() : d.correct_answer,
+            "mcq",
+            d.option_a,
+            d.option_b,
+            d.option_c,
+            d.option_d,
+            d.correct_answer.toUpperCase(),
             d.explanation || null,
             d.difficulty,
             d.topic || null,
@@ -392,9 +392,8 @@ export async function importQuestionsAction(payload: {
     icon: string;
     sort_order: number;
   }>;
-  skipDuplicates?: boolean;
 }): Promise<
-  | { ok: true; insertedCount: number; skippedDuplicates: number }
+  | { ok: true; insertedCount: number }
   | { ok: false; error: string }
 > {
   if (!payload.questions.length) {
@@ -404,6 +403,45 @@ export async function importQuestionsAction(payload: {
   const { user } = await requireAdmin();
 
   try {
+    const importedQuestions: ParsedImportQuestion[] = [];
+    for (const [index, question] of payload.questions.entries()) {
+      const parsedQuestionBank = z
+        .string()
+        .trim()
+        .max(150)
+        .nullable()
+        .optional()
+        .safeParse(question.question_bank);
+      if (!parsedQuestionBank.success) {
+        return {
+          ok: false,
+          error: `Question #${index + 1}: Question bank label must be 150 characters or fewer.`,
+        };
+      }
+
+      const parsed = questionSchema.safeParse({
+        ...question,
+        subject_id: payload.fallbackSubjectId,
+        question_type: "mcq",
+      });
+      if (!parsed.success) {
+        return {
+          ok: false,
+          error: `Question #${index + 1}: ${parsed.error.issues[0]?.message ?? "Invalid question data."}`,
+        };
+      }
+      importedQuestions.push({
+        ...question,
+        question_bank: parsedQuestionBank.data || null,
+        question_type: "mcq",
+        option_a: parsed.data.option_a ?? null,
+        option_b: parsed.data.option_b ?? null,
+        option_c: parsed.data.option_c ?? null,
+        option_d: parsed.data.option_d ?? null,
+        correct_answer: parsed.data.correct_answer.toUpperCase(),
+      });
+    }
+
     const result = await withTransaction(async (client) => {
       const existingSubjectsRes = await client.query<{ id: string; name: string }>(
         `SELECT id, name FROM public.subjects WHERE user_id = $1`,
@@ -423,7 +461,7 @@ export async function importQuestionsAction(payload: {
         for (const s of payload.backupSubjects ?? []) {
           if (s.name.trim()) neededSubjectNames.add(s.name.trim());
         }
-        for (const q of payload.questions) {
+        for (const q of importedQuestions) {
           if (q.subject_name?.trim()) neededSubjectNames.add(q.subject_name.trim());
         }
       }
@@ -455,63 +493,42 @@ export async function importQuestionsAction(payload: {
         }
       }
 
-      const existingSet = new Set<string>();
-      if (payload.skipDuplicates) {
-        const existingQs = await client.query<{
-          subject_id: string;
-          normalized_question: string;
-        }>(
-          `SELECT subject_id, normalized_question FROM public.questions WHERE user_id = $1`,
-          [user.id]
-        );
-        for (const eq of existingQs.rows) {
-          existingSet.add(`${eq.subject_id}::${eq.normalized_question}`);
-        }
-      }
-
-      let skippedDuplicates = 0;
       let insertedCount = 0;
 
-      for (const q of payload.questions) {
+      for (const q of importedQuestions) {
         const resolvedSubjectId =
           (payload.assignAllToFallbackSubject
             ? undefined
             : q.subject_name && subjectByName.get(q.subject_name.trim().toLowerCase())) ||
           payload.fallbackSubjectId;
 
-        const normKey = `${resolvedSubjectId}::${normalizeQuestionText(q.question_text)}`;
-        if (payload.skipDuplicates && existingSet.has(normKey)) {
-          skippedDuplicates += 1;
-          continue;
-        }
-        existingSet.add(normKey);
-
         await client.query(
           `INSERT INTO public.questions (
              user_id, subject_id, question_text, question_type,
              option_a, option_b, option_c, option_d,
-             correct_answer, explanation, difficulty, topic
+             correct_answer, explanation, difficulty, topic, question_bank
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
           [
             user.id,
             resolvedSubjectId,
             q.question_text,
-            q.question_type,
-            q.question_type === "mcq" ? q.option_a : null,
-            q.question_type === "mcq" ? q.option_b : null,
-            q.question_type === "mcq" ? q.option_c : null,
-            q.question_type === "mcq" ? q.option_d : null,
+            "mcq",
+            q.option_a,
+            q.option_b,
+            q.option_c,
+            q.option_d,
             q.correct_answer,
             q.explanation,
             q.difficulty,
             q.topic,
+            q.question_bank,
           ]
         );
         insertedCount += 1;
       }
 
-      return { insertedCount, skippedDuplicates };
+      return { insertedCount };
     });
 
     revalidatePath("/dashboard");

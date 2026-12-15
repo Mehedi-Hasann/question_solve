@@ -12,18 +12,24 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const isSignup = mode === "signup";
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
+    setNotice("");
     setSubmitting(true);
     try {
       const action = isSignup ? signupAction : loginAction;
       const result = await action({ username, password });
       if (!result.ok) {
         setError(result.error);
+        return;
+      }
+      if (isSignup) {
+        setNotice("Account created. Please wait for administrator activation before logging in.");
         return;
       }
       router.replace("/dashboard");
@@ -76,6 +82,11 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           {error ? (
             <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
               {error}
+            </p>
+          ) : null}
+          {notice ? (
+            <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+              {notice}
             </p>
           ) : null}
           <Button type="submit" className="w-full" loading={submitting}>

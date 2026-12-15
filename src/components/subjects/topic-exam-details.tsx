@@ -8,7 +8,6 @@ import {
   FileText,
 } from "lucide-react";
 import { TopicPracticeButton } from "@/components/subjects/topic-exam-button";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { MathText } from "@/components/math-text";
@@ -54,7 +53,7 @@ export function TopicExamDetails({
         </div>
       </div>
 
-      <Card className="max-w-2xl">
+      <Card>
         <CardHeader className="border-b border-slate-100 dark:border-slate-800">
           <CardTitle className="flex items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400">
@@ -74,7 +73,7 @@ export function TopicExamDetails({
         </CardContent>
       </Card>
 
-      <div className="flex max-w-2xl flex-col gap-3 sm:flex-row">
+      <div className="flex flex-col gap-3 sm:flex-row">
         <TopicPracticeButton
           subjectId={subjectId}
           topic={topic}
@@ -123,7 +122,7 @@ function DetailRow({
 
 function TopicAnswerList({ questions }: { questions: Question[] }) {
   return (
-    <section className="max-w-3xl space-y-4" aria-labelledby="topic-answers-heading">
+    <section className="space-y-4" aria-labelledby="topic-answers-heading">
       <div>
         <h2
           id="topic-answers-heading"
@@ -136,35 +135,30 @@ function TopicAnswerList({ questions }: { questions: Question[] }) {
         </p>
       </div>
 
-      {questions.map((question, index) => {
-        const correctOption = question.correct_answer.toUpperCase();
-        const options = [
-          ["A", question.option_a],
-          ["B", question.option_b],
-          ["C", question.option_c],
-          ["D", question.option_d],
-        ] as const;
-        const answerText =
-          question.question_type === "mcq"
-            ? options.find(([key]) => key === correctOption)?.[1] ?? question.correct_answer
-            : question.correct_answer;
+      <div className="grid gap-4 xl:grid-cols-2">
+        {questions.map((question, index) => {
+          const correctOption = question.correct_answer.toUpperCase();
+          const options = [
+            ["A", question.option_a],
+            ["B", question.option_b],
+            ["C", question.option_c],
+            ["D", question.option_d],
+          ] as const;
+          const answerText =
+            options.find(([key]) => key === correctOption)?.[1] ?? question.correct_answer;
 
-        return (
-          <Card key={question.id}>
-            <CardContent className="space-y-4 p-5">
-              <div className="flex items-center gap-2">
-                <Badge variant={question.question_type === "mcq" ? "info" : "outline"}>
-                  {question.question_type === "mcq" ? "MCQ" : "Written"}
-                </Badge>
-                <span className="text-xs font-semibold text-slate-500">
-                  Question {index + 1}
-                </span>
-              </div>
-              <div className="text-base font-medium text-slate-900 dark:text-slate-100">
-                <MathText text={question.question_text} />
-              </div>
+          return (
+            <Card key={question.id}>
+              <CardContent className="space-y-4 p-5">
+                <div>
+                  <span className="text-xs font-semibold text-slate-500">
+                    Question {index + 1}
+                  </span>
+                </div>
+                <div className="text-lg font-medium leading-relaxed text-slate-900 dark:text-slate-100 sm:text-xl">
+                  <MathText text={question.question_text} />
+                </div>
 
-              {question.question_type === "mcq" ? (
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   {options.map(([key, text]) => (
                     <div
@@ -185,26 +179,28 @@ function TopicAnswerList({ questions }: { questions: Question[] }) {
                     </div>
                   ))}
                 </div>
-              ) : null}
 
-              <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-4 text-sm dark:border-emerald-900/60 dark:bg-emerald-950/30">
-                <span className="font-semibold text-emerald-800 dark:text-emerald-300">
-                  Correct Answer:{" "}
-                </span>
-                <MathText text={answerText} />
-              </div>
-              {question.explanation ? (
-                <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700 dark:bg-slate-950/60 dark:text-slate-300">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    Explanation:{" "}
+                <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-4 text-sm dark:border-emerald-900/60 dark:bg-emerald-950/30">
+                  <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                    Correct Answer:{" "}
                   </span>
-                  <MathText text={question.explanation} />
+                  <MathText text={answerText} />
                 </div>
-              ) : null}
-            </CardContent>
-          </Card>
-        );
-      })}
+                {question.explanation ? (
+                  <details className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700 dark:bg-slate-950/60 dark:text-slate-300">
+                    <summary className="cursor-pointer font-semibold text-slate-900 dark:text-slate-100">
+                      Show Explanation
+                    </summary>
+                    <div className="pt-3">
+                      <MathText text={question.explanation} />
+                    </div>
+                  </details>
+                ) : null}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
     </section>
   );
 }

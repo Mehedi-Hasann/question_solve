@@ -33,7 +33,6 @@ export function ImportExportModal({
   const [fallbackSubjectId, setFallbackSubjectId] = useState(
     currentSubjectId && currentSubjectId !== "all" ? currentSubjectId : subjects[0]?.id || ""
   );
-  const [skipDuplicates, setSkipDuplicates] = useState(true);
   const [parsed, setParsed] = useState<ImportParseResult | null>(null);
   const [fileName, setFileName] = useState<string>("");
   const [importing, setImporting] = useState(false);
@@ -63,10 +62,9 @@ export function ImportExportModal({
     try {
       const res = await importQuestionsAction({
         fallbackSubjectId,
-        assignAllToFallbackSubject: fileName.toLowerCase().endsWith(".csv"),
+        assignAllToFallbackSubject: false,
         questions: parsed.valid,
         backupSubjects: parsed.subjects,
-        skipDuplicates,
       });
 
       if (!res.ok) {
@@ -76,10 +74,7 @@ export function ImportExportModal({
 
       toast({
         title: `Imported ${res.insertedCount} questions`,
-        description:
-          res.skippedDuplicates > 0
-            ? `Skipped ${res.skippedDuplicates} duplicate question(s).`
-            : "All questions saved permanently.",
+        description: "All questions saved permanently. Duplicate questions are retained.",
         type: "success",
       });
       setParsed(null);
@@ -139,7 +134,7 @@ export function ImportExportModal({
               Import CSV / JSON or Restore Backup
             </h3>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              CSV columns: <code className="font-mono">subject_name, question_text, question_type, option_a, option_b, option_c, option_d, correct_answer, explanation, difficulty, topic</code>
+              CSV columns: <code className="font-mono">question_bank (optional), question_text, option_a, option_b, option_c, option_d, correct_answer, explanation, level (optional), topic</code>
             </p>
           </div>
 
@@ -158,21 +153,10 @@ export function ImportExportModal({
                 ))}
               </Select>
               <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                CSV questions go into the subject selected here. The CSV subject name is ignored;
-                topic values are kept as question topics.
+                All CSV questions go to the selected subject. The optional question_bank value is
+                saved as a label on each question; level is optional and may be easy, medium, or hard.
+                Backup files restore their original subjects.
               </p>
-            </div>
-
-            <div className="flex items-end pb-2">
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={skipDuplicates}
-                  onChange={(e) => setSkipDuplicates(e.target.checked)}
-                  className="rounded border-slate-300"
-                />
-                Skip duplicate questions automatically
-              </label>
             </div>
           </div>
 

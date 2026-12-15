@@ -15,11 +15,9 @@ import {
   BookOpen,
   CheckCircle2,
 } from "lucide-react";
-import { DIFFICULTY_META } from "@/lib/constants";
 import { deleteQuestionAction } from "@/app/actions/questions";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -43,7 +41,6 @@ interface QuestionBankExplorerProps {
     topic: string;
     search: string;
     difficulty: string;
-    questionType: string;
     sort: string;
   };
 }
@@ -66,6 +63,7 @@ export function QuestionBankExplorer({
 
   const [searchInput, setSearchInput] = useState(initialFilters.search);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [explanationExpandedIds, setExplanationExpandedIds] = useState<Record<string, boolean>>({});
   const [deletingQuestion, setDeletingQuestion] = useState<Question | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [importExportOpen, setImportExportOpen] = useState(false);
@@ -93,6 +91,10 @@ export function QuestionBankExplorer({
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleExplanation = (id: string) => {
+    setExplanationExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const handleDelete = async () => {
@@ -143,7 +145,7 @@ export function QuestionBankExplorer({
             ) : null}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {!fixedSubjectId ? (
               <Select
                 aria-label="Filter by subject"
@@ -187,24 +189,12 @@ export function QuestionBankExplorer({
 
             {!fixedSubjectId ? (
               <Select
-                aria-label="Filter by question type"
-                value={initialFilters.questionType}
-                onChange={(e) => updateParams({ questionType: e.target.value })}
-              >
-                <option value="all">All Types (MCQ &amp; Written)</option>
-                <option value="mcq">MCQ Only</option>
-                <option value="written">Written Only</option>
-              </Select>
-            ) : null}
-
-            {!fixedSubjectId ? (
-              <Select
                 aria-label="Sort questions"
                 value={initialFilters.sort}
                 onChange={(e) => updateParams({ sort: e.target.value })}
               >
-                <option value="newest">Sort: Newest First</option>
-                <option value="oldest">Sort: Oldest First</option>
+                <option value="newest">Sort: Last Uploaded First</option>
+                <option value="oldest">Sort: Upload Order</option>
                 <option value="difficulty_asc">Sort: Easy to Hard</option>
                 <option value="difficulty_desc">Sort: Hard to Easy</option>
               </Select>
@@ -234,8 +224,7 @@ export function QuestionBankExplorer({
           description={
             initialFilters.search ||
             initialFilters.topic !== "all" ||
-            initialFilters.difficulty !== "all" ||
-            initialFilters.questionType !== "all"
+            initialFilters.difficulty !== "all"
               ? "Try clearing your search or filters to view stored questions."
               : "To add questions, open the relevant subject and use its Add Question option."
           }
@@ -243,8 +232,8 @@ export function QuestionBankExplorer({
       ) : (
         <div className="space-y-4">
           {questions.map((q, index) => {
-            const diff = DIFFICULTY_META[q.difficulty];
             const isExpanded = Boolean(expandedIds[q.id]);
+            const isExplanationExpanded = Boolean(explanationExpandedIds[q.id]);
             const displayIndex = (page - 1) * 15 + index + 1;
 
             return (
@@ -255,26 +244,11 @@ export function QuestionBankExplorer({
                       <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-slate-100 px-2 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                         #{displayIndex}
                       </span>
-                      {q.subject ? (
-                        <span
-                          className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium text-white"
-                          style={{ backgroundColor: q.subject.color }}
-                        >
-                          {q.subject.name}
+                      {q.question_bank ? (
+                        <span className="inline-flex items-center rounded-full bg-blue-600 px-2.5 py-0.5 text-xs font-medium text-white">
+                          {q.question_bank}
                         </span>
                       ) : null}
-                      <Badge variant={q.question_type === "mcq" ? "info" : "outline"}>
-                        {q.question_type === "mcq" ? "MCQ" : "Written"}
-                      </Badge>
-                      <span
-                        className={cn(
-                          "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
-                          diff.badgeClass
-                        )}
-                      >
-                        {diff.label}
-                      </span>
-                      {q.topic ? <Badge variant="default">{q.topic}</Badge> : null}
                     </div>
 
                     {canManage ? (
@@ -299,12 +273,11 @@ export function QuestionBankExplorer({
                     ) : null}
                   </div>
 
-                  <div className="text-base font-medium text-slate-900 dark:text-slate-100">
+                  <div className="text-lg font-medium leading-relaxed text-slate-900 dark:text-slate-100 sm:text-xl">
                     <MathText text={q.question_text} />
                   </div>
 
-                  {q.question_type === "mcq" ? (
-                    <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="grid gap-2.5 sm:grid-cols-2">
                       {(
                         [
                           ["A", q.option_a],
@@ -335,50 +308,68 @@ export function QuestionBankExplorer({
                           </div>
                         );
                       })}
-                    </div>
-                  ) : null}
+                  </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => toggleExpand(q.id)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 cursor-pointer"
-                    >
-                      {isExpanded ? (
-                        <>
-                          <ChevronUp className="h-4 w-4" />
-                          Hide Answer &amp; Explanation
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="h-4 w-4" />
-                          Show Answer &amp; Explanation
-                        </>
-                      )}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <button
+                        type="button"
+                        onClick={() => toggleExpand(q.id)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 cursor-pointer"
+                      >
+                        {isExpanded ? (
+                          <>
+                            <ChevronUp className="h-4 w-4" />
+                            Hide Answer
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-4 w-4" />
+                            Show Answer
+                          </>
+                        )}
+                      </button>
+                      {q.explanation ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleExplanation(q.id)}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 cursor-pointer"
+                        >
+                          {isExplanationExpanded ? (
+                            <>
+                              <ChevronUp className="h-4 w-4" />
+                              Hide Explanation
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="h-4 w-4" />
+                              Show Explanation
+                            </>
+                          )}
+                        </button>
+                      ) : null}
+                    </div>
                     <span className="text-[11px] text-slate-400">
                       Saved {formatDate(q.created_at)}
                     </span>
                   </div>
 
                   {isExpanded ? (
-                    <div className="space-y-2 rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-4 text-sm dark:border-emerald-900/60 dark:bg-emerald-950/30">
-                      <div>
-                        <span className="font-semibold text-emerald-800 dark:text-emerald-300">
-                          Correct Answer:{" "}
-                        </span>
-                        <span className="text-slate-900 dark:text-slate-100">
-                          <MathText text={q.correct_answer} />
-                        </span>
-                      </div>
-                      {q.explanation ? (
-                        <div className="pt-1 border-t border-emerald-200/60 dark:border-emerald-900/50 text-slate-700 dark:text-slate-300">
-                          <span className="font-semibold text-slate-900 dark:text-slate-100">
-                            Explanation:{" "}
-                          </span>
-                          <MathText text={q.explanation} />
-                        </div>
-                      ) : null}
+                    <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-4 text-sm dark:border-emerald-900/60 dark:bg-emerald-950/30">
+                      <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                        Correct Answer:{" "}
+                      </span>
+                      <span className="text-slate-900 dark:text-slate-100">
+                        <MathText text={q.correct_answer} />
+                      </span>
+                    </div>
+                  ) : null}
+                  {isExplanationExpanded && q.explanation ? (
+                    <div className="rounded-xl border border-blue-200/70 bg-blue-50/50 p-4 text-sm text-slate-700 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-slate-300">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        Explanation:{" "}
+                      </span>
+                      <MathText text={q.explanation} />
                     </div>
                   ) : null}
                 </CardContent>

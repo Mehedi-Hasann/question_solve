@@ -22,7 +22,6 @@ export function selectExamQuestions(
     topicFilter?: string;
     topicFilters?: string[];
     difficultyFilter: "all" | DifficultyLevel;
-    questionTypeFilter?: "all" | "mcq" | "written";
     selectionMode: ExamSelectionMode;
     count: number;
     includeAll: boolean;
@@ -41,12 +40,8 @@ export function selectExamQuestions(
     filtered = filtered.filter((q) => q.difficulty === options.difficultyFilter);
   }
 
-  if (options.questionTypeFilter && options.questionTypeFilter !== "all") {
-    filtered = filtered.filter((q) => q.question_type === options.questionTypeFilter);
-  }
-
   if (options.includeAll || options.count >= filtered.length) {
-    return orderExamQuestions(filtered, options.selectionMode);
+    return orderExamQuestions(filtered, "sequential");
   }
 
   const groups = new Map<string | null, Question[]>();
@@ -103,11 +98,7 @@ function orderExamQuestions(
 ): Question[] {
   return selectionMode === "random"
     ? shuffleArray(questions)
-    : [...questions].sort(
-        (a, b) =>
-          new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
-          a.id.localeCompare(b.id)
-      );
+    : [...questions].sort((a, b) => Number(a.question_order) - Number(b.question_order));
 }
 
 export interface RemainingExamQuestion {

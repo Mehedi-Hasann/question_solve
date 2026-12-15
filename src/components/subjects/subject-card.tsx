@@ -4,7 +4,6 @@ import React from "react";
 import Link from "next/link";
 import { Edit2, Trash2, ArrowRight, ClipboardCheck } from "lucide-react";
 import { SubjectIcon } from "@/components/subject-icon";
-import { Badge } from "@/components/ui/badge";
 import type { SubjectWithStats } from "@/types/database";
 
 interface SubjectCardProps {
@@ -72,12 +71,6 @@ export function SubjectCard({ subject, onEdit, onDelete }: SubjectCardProps) {
               {subject.question_count === 1 ? "Question" : "Questions"}
             </span>
           </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {subject.mcq_count > 0 ? <Badge variant="info">{subject.mcq_count} MCQ</Badge> : null}
-            {subject.written_count > 0 ? (
-              <Badge variant="outline">{subject.written_count} Written</Badge>
-            ) : null}
-          </div>
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-1">

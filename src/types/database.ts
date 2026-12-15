@@ -38,8 +38,6 @@ export interface Subject {
 
 export interface SubjectWithStats extends Subject {
   question_count: number;
-  mcq_count: number;
-  written_count: number;
   easy_count: number;
   medium_count: number;
   hard_count: number;
@@ -49,8 +47,10 @@ export interface Question {
   id: string;
   user_id: string;
   subject_id: string;
+  question_order: number;
   question_text: string;
   question_type: QuestionType;
+  question_bank: string | null;
   option_a: string | null;
   option_b: string | null;
   option_c: string | null;
@@ -103,6 +103,7 @@ export interface ExamQuestion {
   question_order: number;
   question_text: string;
   question_type: QuestionType;
+  question_bank: string | null;
   option_a: string | null;
   option_b: string | null;
   option_c: string | null;
@@ -141,6 +142,4 @@ export interface DashboardStats {
   totalQuestions: number;
   totalExamsTaken: number;
   averageExamScore: number;
-  totalMcqQuestions: number;
-  totalWrittenQuestions: number;
 }

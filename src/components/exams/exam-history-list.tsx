@@ -68,9 +68,6 @@ export function ExamHistoryList({ exams }: { exams: Exam[] }) {
                     <Badge variant={isCompleted ? "success" : "warning"}>
                       {isCompleted ? "Completed" : "In Progress"}
                     </Badge>
-                    {exam.written_count > 0 ? (
-                      <Badge variant="outline">{exam.written_count} Written</Badge>
-                    ) : null}
                   </div>
                   <p className="text-sm text-slate-600 dark:text-slate-300">
                     {exam.subject_name}
