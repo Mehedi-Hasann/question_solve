@@ -408,6 +408,21 @@ describe("exam-engine", () => {
 });
 
 describe("import-export", () => {
+  it("parses all 784 questions from a large CSV file", () => {
+    const header =
+      "question_bank,question_text,option_a,option_b,option_c,option_d,correct_answer,level,topic";
+    const rows = Array.from(
+      { length: 784 },
+      (_, index) =>
+        `বাংলা প্রিলি,প্রশ্ন ${index + 1}?,ক,খ,গ,ঘ,A,medium,বাংলা`
+    );
+
+    const parsed = parseQuestionsFromCsv([header, ...rows].join("\n"));
+
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.valid).toHaveLength(784);
+  });
+
   it("round-trips Bengali and English questions via CSV", () => {
     const csv = serializeQuestionsToCsv([
       {

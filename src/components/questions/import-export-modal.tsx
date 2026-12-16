@@ -60,20 +60,32 @@ export function ImportExportModal({
 
     setImporting(true);
     try {
-      const res = await importQuestionsAction({
-        fallbackSubjectId,
-        assignAllToFallbackSubject: false,
-        questions: parsed.valid,
-        backupSubjects: parsed.subjects,
-      });
+      let insertedCount = 0;
+      const batchSize = 100;
 
-      if (!res.ok) {
-        toast({ title: "Import failed", description: res.error, type: "error" });
-        return;
+      for (let index = 0; index < parsed.valid.length; index += batchSize) {
+        const batch = parsed.valid.slice(index, index + batchSize);
+        const res = await importQuestionsAction({
+          fallbackSubjectId,
+          assignAllToFallbackSubject: false,
+          questions: batch,
+          backupSubjects: index === 0 ? parsed.subjects : undefined,
+        });
+
+        if (!res.ok) {
+          toast({
+            title: "Import failed",
+            description: `${insertedCount} questions were imported before the error: ${res.error}`,
+            type: "error",
+          });
+          return;
+        }
+
+        insertedCount += res.insertedCount;
       }
 
       toast({
-        title: `Imported ${res.insertedCount} questions`,
+        title: `Imported ${insertedCount} questions`,
         description: "All questions saved permanently. Duplicate questions are retained.",
         type: "success",
       });
